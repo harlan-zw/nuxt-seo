@@ -12,9 +12,13 @@ on:
         type: string
         default: lts
       test-command:
-        description: Test command
+        description: Test command, or command for the remaining checks when sharding Vitest E2E
         type: string
         default: pnpm test
+      vitest-e2e-shards:
+        description: Run two Vitest E2E shards alongside the test command on non-Redis jobs
+        type: boolean
+        default: false
       typecheck-command:
         description: Typecheck command
         type: string
@@ -162,29 +166,46 @@ jobs:
       - run: pnpm build
 
   test:
-    needs: changes
-    if: ${{ !cancelled() && !inputs.redis && needs.changes.outputs.code != 'false' }}
+    needs: [changes, test-shards]
+    # Keep the required check running after a shard fails.
+    if: ${{ always() && !inputs.redis && needs.changes.outputs.code != 'false'
+      && (inputs.vitest-e2e-shards || !cancelled()) }}
     runs-on: ${{ inputs.runner }}
-    steps:
+    env:
+      VITEST_LANE: ${{ inputs.vitest-e2e-shards && 'gate' || 'full' }}
+      SHARDS_RESULT: ${{ needs.test-shards.result }}
+    steps: &test-steps
+      - name: Require every test lane to pass
+        if: ${{ env.VITEST_LANE == 'gate' }}
+        run: |
+          if [ "$SHARDS_RESULT" != success ]; then
+            printf '::error::Expected every test lane to pass. Matrix result was %s.\n' "$SHARDS_RESULT"
+            exit 1
+          fi
+
       - uses: actions/checkout@v7
+        if: ${{ env.VITEST_LANE != 'gate' }}
       - uses: pnpm/setup@v2
+        if: ${{ env.VITEST_LANE != 'gate' }}
         with:
           runtime: node@${{ inputs.node-version }}
           cache: true
           install: false
-      - run: pnpm install --frozen-lockfile --trust-lockfile
-      - run: ${{ inputs.prepare-command }}
+      - if: ${{ env.VITEST_LANE != 'gate' }}
+        run: pnpm install --frozen-lockfile --trust-lockfile
+      - if: ${{ env.VITEST_LANE != 'gate' }}
+        run: ${{ inputs.prepare-command }}
 
       - name: Cache Playwright browsers
         id: playwright-cache
-        if: ${{ inputs.playwright }}
+        if: ${{ env.VITEST_LANE != 'gate' && inputs.playwright }}
         uses: actions/cache@v6
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ inputs.runner }}-${{ hashFiles('**/pnpm-lock.yaml') }}
 
       - name: Install Playwright browsers
-        if: ${{ inputs.playwright && steps.playwright-cache.outputs.cache-hit != 'true'
+        if: ${{ env.VITEST_LANE != 'gate' && inputs.playwright && steps.playwright-cache.outputs.cache-hit != 'true'
           }}
         # The arm64 chromium download from cdn.playwright.dev can stall indefinitely;
         # bound each attempt and retry so a flaky CDN doesn't wedge the job for hours.
@@ -202,8 +223,27 @@ jobs:
         timeout-minutes: 18
         continue-on-error: true
 
-      - run: pnpm run --if-present prepare:fixtures
-      - run: ${{ inputs.test-command }}
+      - if: ${{ env.VITEST_LANE != 'gate' }}
+        run: pnpm run --if-present prepare:fixtures
+      - name: Run test command
+        if: ${{ env.VITEST_LANE == 'full' || env.VITEST_LANE == 'remaining' }}
+        run: ${{ inputs.test-command }}
+      - name: Run E2E shard
+        if: ${{ env.VITEST_LANE == '1/2' || env.VITEST_LANE == '2/2' }}
+        run: pnpm exec vitest run --project e2e --shard="$VITEST_LANE"
+
+  test-shards:
+    name: test (${{ matrix.lane }})
+    needs: changes
+    if: ${{ !cancelled() && inputs.vitest-e2e-shards && !inputs.redis && needs.changes.outputs.code != 'false' }}
+    runs-on: ${{ inputs.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [remaining, 1/2, 2/2]
+    env:
+      VITEST_LANE: ${{ matrix.lane }}
+    steps: *test-steps
 
   test-redis:
     needs: changes
