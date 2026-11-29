@@ -21,6 +21,8 @@
     "lint:fix": "eslint . --fix",
     "typecheck": "pnpm -r --parallel --filter './packages/**' run typecheck",
     "test": "pnpm --filter nuxtseo-shared --filter nuxtseo-devtools-host --filter nuxtseo-layer-devtools --filter @nuxtjs/seo test",
+    "test:unit:affected": "pnpm --workspace-concurrency=1 --filter @nuxtjs/seo --filter nuxtseo-shared exec vitest run --project unit --reporter=dot --silent=passed-only --since-last-run --passWithNoTests",
+    "test:unit:failed": "pnpm --workspace-concurrency=1 --filter @nuxtjs/seo --filter nuxtseo-shared exec vitest run --project unit --reporter=agent --last-failed --passWithNoTests",
     "test:run": "pnpm --workspace-concurrency=1 --filter nuxtseo-shared --filter nuxtseo-devtools-host --filter nuxtseo-layer-devtools --filter @nuxtjs/seo test:run",
     "test:attw": "pnpm --filter './packages/**' test:attw",
     "release": "pnpm build && bumpp package.json packages/nuxt-seo/package.json packages/telemetry/package.json --output=CHANGELOG.md",
@@ -38,6 +40,7 @@
     "simple-git-hooks": "catalog:",
     "typescript": "catalog:",
     "unbuild": "catalog:",
+    "vitest": "catalog:",
     "vue-tsc": "catalog:",
     "zod": "catalog:"
   },
