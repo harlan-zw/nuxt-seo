@@ -62,6 +62,13 @@ export interface CreateFilterOptions {
   exclude?: FilterEntryInput[]
 }
 
+// `g` and `y` regexes keep `lastIndex` between `test()` calls, so reusing one
+// across paths would alternate between matching and not matching.
+function testRegex(regex: RegExp, path: string): boolean {
+  regex.lastIndex = 0
+  return regex.test(path)
+}
+
 export function createFilter(options: CreateFilterOptions = {}): (path: string) => boolean {
   const include = deserializeFilters(options.include || [])
   const exclude = deserializeFilters(options.exclude || [])
@@ -90,14 +97,14 @@ export function createFilter(options: CreateFilterOptions = {}): (path: string) 
   const includeExact = new Set(includeStrings)
 
   return function (path: string): boolean {
-    if (excludeRegex.some(r => r.test(path)))
+    if (excludeRegex.some(r => testRegex(r, path)))
       return false
     if (excludeExact.has(path))
       return false
     if (excludeMatcher && excludeMatcher.matchAll(path).length > 0)
       return false
 
-    if (includeRegex.some(r => r.test(path)))
+    if (includeRegex.some(r => testRegex(r, path)))
       return true
     if (includeExact.has(path))
       return true

@@ -73,6 +73,17 @@ describe('createFilter', () => {
     expect(filter('/FOO')).toBe(false)
     expect(filter('/bar')).toBe(true)
   })
+
+  it('matches consistently with global and sticky regexes', () => {
+    const exclude = createFilter({ exclude: [/\/admin/g] })
+    expect(['/admin', '/admin', '/admin'].map(exclude)).toEqual([false, false, false])
+
+    const include = createFilter({ include: [{ regex: '/^\\/blog/gi' }] })
+    expect(['/blog', '/BLOG', '/blog/a'].map(include)).toEqual([true, true, true])
+
+    const sticky = createFilter({ include: [/\/docs/y] })
+    expect(['/docs', '/docs', '/en/docs'].map(sticky)).toEqual([true, true, false])
+  })
 })
 
 describe('serializeFilters', () => {
