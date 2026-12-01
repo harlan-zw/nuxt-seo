@@ -74,6 +74,19 @@ describe('setup checklist', () => {
     expect(result!.items.find(item => item.id === 'no-source-errors')!.status).toBe('failed')
   })
 
+  it('pluralises failure counts in item details', () => {
+    const detail = (slug: 'robots' | 'sitemap', id: string, data: Record<string, any>) => {
+      const [result] = evaluateSetupChecklist({ installedModuleSlugs: new Set([slug]), debugData: new Map([[slug, data]]) })
+      return result!.items.find(item => item.id === id)!.detail
+    }
+    const robots = (errors: string[]) => detail('robots', 'no-validation-errors', { robotsTxt: 'User-agent: *', validation: { errors, sitemaps: [] } })
+    const sitemap = (globalSources: object[]) => detail('sitemap', 'no-source-errors', { siteConfig: { url: 'https://example.com' }, globalSources, sitemaps: {} })
+    expect(robots(['a'])).toBe('1 error found')
+    expect(robots(['a', 'b'])).toBe('2 errors found')
+    expect(sitemap([{ error: 'a' }])).toBe('1 source failing')
+    expect(sitemap([{ error: 'a' }, { error: 'b' }])).toBe('2 sources failing')
+  })
+
   it('does not trust malformed robots validation evidence', () => {
     const [result] = evaluateSetupChecklist({ installedModuleSlugs: new Set(['robots']), debugData: new Map([['robots', { validation: {} }]]) })
     expect(result!.status).toBe('unavailable')
