@@ -21,6 +21,18 @@ describe('iconDrawing', () => {
     expect(landing).toMatchObject({ paint: 'pro' })
   })
 
+  it.each(['crawl', 'backlinks', 'indexnow', 'analytics', 'hosting'] as const)('lands the %s Source in violet by default', (name) => {
+    expect(shapes(iconDrawing(name)).find(shape => shape._tag === 'Dot')).toMatchObject({ paint: 'pro' })
+  })
+
+  it('keeps module landings green by default', () => {
+    expect(shapes(iconDrawing('robots')).find(shape => shape._tag === 'Dot')).toMatchObject({ paint: 'free' })
+  })
+
+  it('lets the caller draw a Source in one colour', () => {
+    expect(shapes(iconDrawing('crawl', { landing: 'ink' })).find(shape => shape._tag === 'Dot')).toMatchObject({ paint: 'ink' })
+  })
+
   it('draws no landing when asked for none', () => {
     const landings = shapes(iconDrawing('ai-ready', { landing: 'none' })).filter(shape => shape._tag !== 'Line')
     expect(landings).toEqual([])
@@ -33,6 +45,10 @@ describe('iconPlateDrawing', () => {
     expect(paints).toContain('tile')
     expect(paints).toContain('tile-ink')
     expect(paints).not.toContain('ink')
+  })
+
+  it('keeps the violet Source landing on the plate', () => {
+    expect(shapes(iconPlateDrawing('hosting')).find(shape => shape._tag === 'Dot')).toMatchObject({ paint: 'pro' })
   })
 
   it('keeps the icon rotation inside the plate', () => {
@@ -96,6 +112,7 @@ describe('isBrandIconName', () => {
   it.each([
     ['robots', true],
     ['mcp', true],
+    ['crawl', true],
     ['nuxt-seo', false],
     ['toString', false],
     ['__proto__', false],

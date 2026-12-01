@@ -11,7 +11,9 @@ import type { NuxtSEOModule } from './const'
 
 /** Every module with a hand-drawn icon. The meta `nuxt-seo` module uses the summit mark instead. */
 export type ModuleIconName = Exclude<NuxtSEOModule['slug'], 'nuxt-seo'>
-export type BrandIconName = ModuleIconName | 'mcp'
+/** A Source Pro reads through with no vendor logo: Pro computes it, or it spans providers. */
+export type SourceIconName = 'crawl' | 'backlinks' | 'indexnow' | 'analytics' | 'hosting'
+export type BrandIconName = ModuleIconName | 'mcp' | SourceIconName
 
 /** Colour of the landing dot. `free`: a module shipped it. `pro`: Pro read it back. */
 export type BrandLanding = 'free' | 'pro' | 'ink' | 'none'
@@ -128,7 +130,12 @@ interface IconSpec {
   landing: { cx: number, cy: number, r: number, shape: 'dot' | 'spark' }
   /** Degrees around the grid centre. */
   rotate?: number
+  /** Landing colour when the caller does not pass one. Defaults to `free`. */
+  defaultLanding?: BrandLanding
 }
+
+/** Sources land in violet by default: Pro read this back. */
+const SOURCE: Pick<IconSpec, 'defaultLanding'> = { defaultLanding: 'pro' }
 
 export const BRAND_ICONS: Record<BrandIconName, IconSpec> = {
   'site-config': {
@@ -239,6 +246,61 @@ export const BRAND_ICONS: Record<BrandIconName, IconSpec> = {
     ],
     landing: { cx: 25.8, cy: 26, r: 1.7, shape: 'dot' },
   },
+  // Sources: read through Pro, not shipped by a module, so they land in violet.
+  'crawl': {
+    ...SOURCE,
+    label: 'Site crawl',
+    strokes: [
+      { d: 'M14.4 25.2 Q10.4 25.4 5.6 25 Q5 14.8 5.6 4.6 Q12.2 4.2 18.8 4.8 Q19.2 9.4 18.9 13.6' },
+      { d: 'M9 9.4 Q12 9.2 14.8 9.4', weight: 0.8 },
+      { d: 'M9 13.4 Q10.8 13.2 12.4 13.4', weight: 0.8 },
+      { d: 'M21 27 Q15.4 27 15.4 21.4 Q15.4 15.8 21 15.8 Q26.6 15.8 26.6 21.4 Q26.6 27 21.4 27' },
+      { d: 'M25.4 25.8 L28.4 28.8' },
+    ],
+    landing: { cx: 21, cy: 21.4, r: 1.6, shape: 'dot' },
+  },
+  'backlinks': {
+    ...SOURCE,
+    label: 'Backlinks',
+    strokes: [
+      { d: 'M15.6 15 Q15.3 12 15.9 9.4 Q21.4 9 27 9.6 Q27.5 18 27 26.6 Q21.2 27.1 15.6 26.6 Q15.3 24.6 15.5 22.8' },
+      { d: 'M5 4.6 Q8.4 4.3 11.8 4.7 Q12.1 8.4 11.8 12.2 Q8.4 12.5 4.9 12.2 Q4.6 8.4 5.1 4.4' },
+      { d: 'M8.4 15.6 Q8.4 21.2 13.6 19.8 Q16.6 19 18.4 18.8' },
+    ],
+    landing: { cx: 21.6, cy: 18.6, r: 1.8, shape: 'dot' },
+  },
+  'indexnow': {
+    ...SOURCE,
+    label: 'IndexNow',
+    strokes: [
+      { d: 'M4.4 16.6 Q12.6 12.6 21.8 9.6 Q19.8 17.6 17.4 26 Q15.6 21.8 13.6 19.4 Q9 18.2 4.6 16.4' },
+      { d: 'M13.6 19.4 Q17.4 14.6 21.6 9.8', weight: 0.8 },
+      { d: 'M4.4 27.2 Q7.4 24.6 11 23', dotted: true },
+    ],
+    landing: { cx: 25.6, cy: 6.4, r: 1.8, shape: 'dot' },
+  },
+  'analytics': {
+    ...SOURCE,
+    label: 'Web Analytics',
+    strokes: [
+      { d: 'M4.6 26.4 Q16 25.8 27.4 26.4' },
+      { d: 'M9 21.6 Q8.8 19 9 16.4', weight: 1.3 },
+      { d: 'M16 21.6 Q15.8 16.8 16 12.4', weight: 1.3 },
+      { d: 'M23 21.6 Q22.8 15.6 23 10', weight: 1.3 },
+    ],
+    landing: { cx: 23, cy: 4.8, r: 1.8, shape: 'dot' },
+  },
+  'hosting': {
+    ...SOURCE,
+    label: 'Hosting logs',
+    strokes: [
+      { d: 'M7.4 4.6 Q16 4 24.8 4.5 Q27 4.6 27 6.8 Q27.2 9 26.9 11.2 Q26.8 13.2 24.6 13.2 Q16 13.7 7.2 13.2 Q5.1 13.1 5.1 11 Q4.9 8.8 5.2 6.6 Q5.4 4.6 7.8 4.5' },
+      { d: 'M7.4 18.6 Q16 18 24.8 18.5 Q27 18.6 27 20.8 Q27.2 23 26.9 25.2 Q26.8 27.2 24.6 27.2 Q16 27.7 7.2 27.2 Q5.1 27.1 5.1 25 Q4.9 22.8 5.2 20.6 Q5.4 18.6 7.8 18.5' },
+      { d: 'M9 8.9 Q11.6 8.7 14.2 8.9', weight: 0.8 },
+      { d: 'M9 22.9 Q11.6 22.7 14.2 22.9', weight: 0.8 },
+    ],
+    landing: { cx: 22.2, cy: 8.9, r: 1.6, shape: 'dot' },
+  },
 }
 
 /** How an icon adapts to its rendered size: heavier pen and bigger dot as it shrinks. */
@@ -266,13 +328,13 @@ function landingPaint(landing: BrandLanding): BrandPaint | undefined {
 }
 
 export interface IconOptions {
-  /** Colour of the landing dot. Defaults to `free`. */
+  /** Colour of the landing dot. Defaults to the icon's own: `free` for modules, `pro` for Sources. */
   landing?: BrandLanding
   /** Rendered size in CSS pixels. Picks the cut: smaller icons get a heavier pen. */
   size?: number
 }
 
-export function iconDrawing(name: BrandIconName, { landing = 'free', size = 32 }: IconOptions = {}): BrandDrawing {
+export function iconDrawing(name: BrandIconName, { landing, size = 32 }: IconOptions = {}): BrandDrawing {
   const spec = BRAND_ICONS[name]
   const cut = iconCut(size)
   const pen = PEN_WIDTH[cut]
@@ -281,7 +343,7 @@ export function iconDrawing(name: BrandIconName, { landing = 'free', size = 32 }
     const dash = stroke.dotted && cut !== 'small' ? `0.01 ${(width * 1.9).toFixed(2)}` : undefined
     return { _tag: 'Line', d: stroke.d, width, paint: 'ink', dash }
   })
-  const paint = landingPaint(landing)
+  const paint = landingPaint(landing ?? spec.defaultLanding ?? 'free')
   if (paint) {
     const { cx, cy, r, shape } = spec.landing
     shapes.push(shape === 'spark'
@@ -387,7 +449,7 @@ export interface IconPlateOptions {
  * A module icon on the dark favicon plate. It reads on light and dark grounds
  * alike, so one image serves places that cannot swap by theme, such as READMEs.
  */
-export function iconPlateDrawing(name: BrandIconName, { landing = 'free', size = 64 }: IconPlateOptions = {}): BrandDrawing {
+export function iconPlateDrawing(name: BrandIconName, { landing, size = 64 }: IconPlateOptions = {}): BrandDrawing {
   const icon = iconDrawing(name, { landing, size: size * PLATE_ICON_SHARE })
   const inset = 64 * (1 - PLATE_ICON_SHARE) / 2
   const scale = 64 * PLATE_ICON_SHARE / 32
