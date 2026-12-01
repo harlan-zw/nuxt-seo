@@ -144,7 +144,7 @@ const CHECKLIST_DEFINITIONS: Partial<Record<NuxtSEOModule['slug'], ChecklistItem
       detect: (data) => {
         const errors = data?.validation?.errors || []
         const passed = errors.length === 0
-        return { passed, detail: passed ? 'No errors' : `${errors.length} error(s) found` }
+        return { passed, detail: passed ? 'No errors' : `${errors.length} ${errors.length === 1 ? 'error' : 'errors'} found` }
       },
     },
   ],
@@ -172,7 +172,7 @@ const CHECKLIST_DEFINITIONS: Partial<Record<NuxtSEOModule['slug'], ChecklistItem
         ]
         const failures = allSources.filter((s: any) => s._isFailure || s.error)
         const passed = failures.length === 0
-        return { passed, detail: passed ? 'All sources OK' : `${failures.length} source(s) failing` }
+        return { passed, detail: passed ? 'All sources OK' : `${failures.length} ${failures.length === 1 ? 'source' : 'sources'} failing` }
       },
     },
   ],
