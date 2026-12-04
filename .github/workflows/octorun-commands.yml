@@ -21,8 +21,8 @@ permissions:
 jobs:
   command:
     if: >-
-      (github.event_name == 'issue_comment' && github.event.issue.pull_request != null && github.event.sender.type == 'User') ||
-      (github.event_name == 'pull_request_review_comment' && github.event.pull_request.head.repo.full_name == github.repository && github.event.comment.in_reply_to_id != null && github.event.sender.type == 'User') ||
+      (github.event_name == 'issue_comment' && github.event.issue.pull_request != null && github.event.sender.type == 'User' && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)) ||
+      (github.event_name == 'pull_request_review_comment' && github.event.pull_request.head.repo.full_name == github.repository && github.event.comment.in_reply_to_id != null && github.event.sender.type == 'User' && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)) ||
       (github.event_name == 'pull_request_target' && github.event.label.name == 'octorun:review' && github.event.sender.type == 'User')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
