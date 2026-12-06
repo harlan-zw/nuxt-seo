@@ -39,4 +39,4 @@ jobs:
     secrets: inherit
     with:
       routine: ${{ inputs.routine || 'ci-review' }}
-      verify: pnpm test
+      verify: pnpm test:run
