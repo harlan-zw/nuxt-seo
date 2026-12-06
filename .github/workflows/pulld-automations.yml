@@ -1,0 +1,42 @@
+# Automated maintenance workflow for a single repository.
+# Copy to .github/workflows/pulld-automations.yml to pair with pulld-fleet-automations.yml.
+# Reads PULLD_RELAY_URL from organization or repository variables automatically.
+# Defaults to priority -10, allowed-outputs: propose_patch,upsert_issue,comment, and state-key: <script basename or routine>.
+# To run a zero-token codemode automation script instead of a built-in routine, pass:
+#   script: examples/automations/ci-watch.ts
+
+name: Pulld Automations
+
+on:
+  schedule:
+    - cron: '0 9 * * 1'
+  workflow_dispatch:
+    inputs:
+      routine:
+        description: Automation routine to run
+        required: false
+        default: ci-review
+        type: choice
+        options:
+          - ci-review
+          - dependency-updates
+          - stale-prs
+
+concurrency:
+  group: pulld-automations-${{ inputs.routine || 'ci-review' }}
+  cancel-in-progress: false
+
+permissions:
+  id-token: write
+  contents: write
+  pull-requests: write
+  issues: write
+  actions: read
+
+jobs:
+  automation:
+    uses: harlan-zw/pulld/.github/workflows/automations.yml@v0
+    secrets: inherit
+    with:
+      routine: ${{ inputs.routine || 'ci-review' }}
+      verify: pnpm test
