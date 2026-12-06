@@ -35,6 +35,29 @@ describe('useDevtoolsConnection', () => {
     expect(bridge.base.value).toBe('/example/')
   })
 
+  it('keeps the host base when connected through the layer plugin', async () => {
+    const state = await import('../composables/state')
+    // Nuxt auto-imports the plugin relies on.
+    vi.stubGlobal('window', { parent: {}, location: { origin: 'http://localhost:3000' } })
+    vi.stubGlobal('defineNuxtPlugin', (setup: () => void) => setup)
+    vi.stubGlobal('useDevtoolsConnection', useDevtoolsConnection)
+    for (const [name, value] of Object.entries(state))
+      vi.stubGlobal(name, value)
+
+    const { default: plugin } = await import('../plugins/devtools-connection.client') as unknown as { default: () => void }
+    plugin()
+    bridge.base.value = '/'
+    await bridge.connected!({
+      host: {
+        app: { colorMode: { value: 'light' } },
+        nuxt: { $config: { app: { baseURL: '/example/' } }, $router: { afterEach: {} } },
+      },
+      devtools: {},
+    })
+    vi.unstubAllGlobals()
+    expect(bridge.base.value).toBe('/example/')
+  })
+
   it('registers a route subscription and its unmount cleanup', async () => {
     const remove = vi.fn()
     const afterEach = vi.fn(() => remove)
