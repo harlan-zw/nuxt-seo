@@ -1,0 +1,33 @@
+# Zero-touch Pulld workflow.
+# Set PULLD_RELAY_URL once as an organization or repository variable.
+# Optional bot identity: set PULLD_APP_ID + PULLD_APP_PRIVATE_KEY, or PULLD_GITHUB_TOKEN.
+# Customize review behavior in .pulld.yaml without editing this file.
+# Fork and draft pull_request runs are skipped at the caller job (and enforced again inside pulld.yml).
+
+name: Pulld
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  issue_comment:
+    types: [created, edited]
+  pull_request_review_comment:
+    types: [created]
+  issues:
+    types: [opened, labeled]
+
+concurrency:
+  group: pulld-${{ github.event_name }}-${{ github.event_name == 'pull_request' && (github.event.pull_request.number || github.ref) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  id-token: write
+  contents: write
+  pull-requests: write
+  issues: write
+
+jobs:
+  pulld:
+    if: ${{ github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && !github.event.pull_request.draft) }}
+    uses: harlan-zw/pulld/.github/workflows/pulld.yml@v0
+    secrets: inherit
