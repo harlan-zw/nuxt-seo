@@ -11,7 +11,13 @@ const HOME_RE = /^~/
 const ROOT = dirname(new URL(import.meta.url).pathname)
 const ACTIONS_DIR = resolve(ROOT, '..', '.github', 'actions')
 const WORKFLOWS_DIR = resolve(ROOT, 'workflows')
-const DRY_RUN = process.argv.includes('--dry-run')
+const args = process.argv.slice(2)
+const unknownArgs = args.filter(arg => arg !== '--dry-run')
+if (unknownArgs.length) {
+  console.error(`Unknown arguments: ${unknownArgs.join(' ')}. Use --dry-run or no arguments.`)
+  process.exit(1)
+}
+const DRY_RUN = args.includes('--dry-run')
 
 const PACKAGE_SIZE = ['package-size.yml', 'package-size-comment.yml', 'actions/package-size-report']
 
