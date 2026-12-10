@@ -276,6 +276,11 @@ describe('computeLocaleAlternates with translated routes', () => {
       .toEqual(['/docs/guide/getting-started', '/fr/documentation/guide/getting-started'])
   })
 
+  it('matches a catch-all with no segments', () => {
+    expect(paths('/docs', translated)).toEqual(['/docs', '/fr/documentation'])
+    expect(paths('/fr/documentation', translated)).toEqual(['/docs', '/fr/documentation'])
+  })
+
   it('carries optional params across locales', () => {
     const optional: RuntimeI18nConfig = {
       ...prefixExceptDefault,

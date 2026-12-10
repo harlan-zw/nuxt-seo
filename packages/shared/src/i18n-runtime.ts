@@ -245,7 +245,8 @@ function parsePageSegment(segment: string): PageToken[] {
       tokens.push({ _tag: 'param', param: { name: match[2], catchAll: !!match[1], optional: true } })
     }
     else if (match[4]) {
-      tokens.push({ _tag: 'param', param: { name: match[4], catchAll: !!match[3], optional: false } })
+      // Nuxt compiles `[...slug]` to `:slug(.*)*`, which also matches no segments.
+      tokens.push({ _tag: 'param', param: { name: match[4], catchAll: !!match[3], optional: !!match[3] } })
     }
     else {
       const modifier = match[7]
