@@ -3,6 +3,20 @@
 # bundle-size / CPU-time checks across packages.
 version: 1
 prConformance: true
+classifierMode: observe
+
+systemProfile:
+  productType: monorepo
+  description: Nuxt SEO monorepo shipping the @nuxtjs/seo meta-module (installing and coordinating nine Nuxt SEO modules) alongside shared utilities, DevTools layers, and telemetry packages.
+  highCostFailureModes:
+    - Breaking Nuxt 4.6+ or Nuxt 5 and Nitro parity compatibility across bundled SEO modules
+    - Overriding explicit user module options or silently misconfiguring bundled module defaults
+    - Breaking ESM package exports, type resolution (attw), or bundled module dependency wiring
+    - Regressing build-time startup latency or SSR bundle size across downstream Nuxt apps
+  invariants:
+    - User-provided module options always take precedence over @nuxtjs/seo bundle defaults
+    - Published packages maintain valid ESM-only exports and pass are-the-types-wrong checks
+    - Bundled module coordination stays compatible across Nuxt 4.6+, Nuxt 5, and Nitro parity fixtures
 
 review:
   roles:
