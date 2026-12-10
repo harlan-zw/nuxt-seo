@@ -137,6 +137,11 @@ const NuxtSEO = defineNuxtModule<ModuleOptions>({
     // nothing to check.
     if (!options.enabled)
       return
+    // Nuxt maps the types of a required dependency by its key. The keys are paths, so map the
+    // package names of the bundled modules.
+    nuxt.options.typescript.hoist.push(...Object.entries(moduleDependencies)
+      .filter(([, dependency]) => !('optional' in dependency && dependency.optional))
+      .map(([name]) => name))
     if (!await hasNuxtCompatibility({ nuxt: NUXT_COMPATIBILITY }, nuxt))
       throw new Error(`[@nuxtjs/seo] Nuxt ${getNuxtVersion(nuxt)} is not supported. @nuxtjs/seo requires Nuxt \`${SUPPORTED_NUXT}\`. ${UPGRADE_NUXT}`)
     setupDevelopmentChecks(nuxt, { tips: options.tips })

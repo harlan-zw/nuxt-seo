@@ -30,10 +30,7 @@ describe('bundled module dependencies', () => {
     expect(installed.sort()).toEqual(bundledModules.map(name => fileURLToPath(import.meta.resolve(name))).sort())
   })
 
-  it.each([
-    ['only @nuxtjs/seo', []],
-    ['nuxt-skew-protection by name as well', ['nuxt-skew-protection']],
-  ])('applies the Skew Protection defaults when the app lists %s', async (_, extraModules) => {
+  async function withApp(extraModules: string[], check: (nuxt: Nuxt) => void) {
     const cwd = await mkdtemp(join(tmpdir(), 'nuxt-seo-dependencies-'))
     try {
       await symlink(fileURLToPath(new URL('../../node_modules', import.meta.url)), join(cwd, 'node_modules'), 'dir')
@@ -47,7 +44,7 @@ describe('bundled module dependencies', () => {
         },
       })
       try {
-        expect(nuxt.options.skewProtection).toMatchObject({ updateStrategy: 'polling', cookie: false })
+        check(nuxt)
       }
       finally {
         await nuxt.close()
@@ -56,5 +53,20 @@ describe('bundled module dependencies', () => {
     finally {
       await rm(cwd, { recursive: true })
     }
+  }
+
+  it.each([
+    ['only @nuxtjs/seo', []],
+    ['nuxt-skew-protection by name as well', ['nuxt-skew-protection']],
+  ])('applies the Skew Protection defaults when the app lists %s', async (_, extraModules) => {
+    await withApp(extraModules, (nuxt) => {
+      expect(nuxt.options.skewProtection).toMatchObject({ updateStrategy: 'polling', cookie: false })
+    })
+  }, 60_000)
+
+  it('maps the types of each bundled module by package name', async () => {
+    await withApp([], (nuxt) => {
+      expect(nuxt.options.typescript.hoist).toEqual(expect.arrayContaining(bundledModules))
+    })
   }, 60_000)
 })
