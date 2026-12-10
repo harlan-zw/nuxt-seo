@@ -6,21 +6,6 @@ export default defineNuxtPlugin(() => {
     standaloneUrl.value = window.location.origin
   }
 
-  useDevtoolsConnection({
-    onConnected(client) {
-      const props = client.host?.nuxt?.vueApp?.config?.globalProperties
-      base.value = props?.$router?.options?.history?.base || client.host?.app?.baseURL || '/'
-      const $route = props?.$route
-      if ($route) {
-        path.value = $route.path || '/'
-        query.value = $route.query
-      }
-      refreshSources()
-    },
-    onRouteChange(route) {
-      path.value = route.path
-      query.value = route.query
-      refreshSources()
-    },
-  })
+  // base, path and query are wired into layer state by the connection itself.
+  useDevtoolsConnection()
 })
