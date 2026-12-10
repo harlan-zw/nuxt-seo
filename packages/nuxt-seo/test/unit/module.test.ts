@@ -68,17 +68,17 @@ describe('nuxt version', () => {
 
   it('accepts a bundled module whose Nuxt range matches', async () => {
     await expect(install(createNuxt('4.6.1'), [
-      { meta: { name: 'nuxt-og-image', version: '7.1.1', compatibility: { nuxt: '^4.6.1 || ^5.0.0-0' } } },
+      { meta: { name: 'nuxt-og-image', version: '7.4.0', compatibility: { nuxt: '^4.6.1 || ^5.0.0-0' } } },
     ])).resolves.toBeUndefined()
   })
 })
 
 describe('loaded submodule version', () => {
   it.each([
-    ['nuxt-ai-ready', '3.6.0', '3.6.1'],
-    ['nuxt-og-image', '7.1.0', '7.1.1'],
-    ['nuxt-schema-org', '7.1.0', '7.1.1'],
-    ['nuxt-skew-protection', '2.0.5', '2.0.6'],
+    ['nuxt-ai-ready', '3.6.2', '3.7.0'],
+    ['nuxt-og-image', '7.3.1', '7.4.0'],
+    ['nuxt-schema-org', '7.1.3', '7.2.0'],
+    ['nuxt-skew-protection', '2.0.7', '2.1.0'],
   ])('rejects %s below its minimum version', async (name, oldVersion, fixedVersion) => {
     const nuxt = createNuxt('4.6.1', { [name]: oldVersion })
     await expect(install(nuxt, [{ meta: { name, version: fixedVersion } }]))
@@ -86,25 +86,25 @@ describe('loaded submodule version', () => {
       .toThrow(`\`${name}\` version (\`${oldVersion}\`) does not satisfy \`>=${fixedVersion}\``)
   })
   it('checks custom module directories in the configured search order', async () => {
-    const nuxt = createNuxt('4.6.1', { '@nuxtjs/sitemap': '9.2.0' }, 'custom_modules')
+    const nuxt = createNuxt('4.6.1', { '@nuxtjs/sitemap': '9.4.0' }, 'custom_modules')
     const root = createNuxt('4.6.1', { '@nuxtjs/sitemap': '8.0.0' })
     nuxt.options.modulesDir.push(...root.options.modulesDir)
     await expect(install(nuxt, [{ meta: { name: '@nuxtjs/sitemap', version: '8.9.9' } }])).resolves.toBeUndefined()
   })
 
   it('uses installed metadata when the first resolved package has no version', async () => {
-    const nuxt = createNuxt('4.6.1', { '@nuxtjs/sitemap': '9.2.0' }, 'custom_modules')
+    const nuxt = createNuxt('4.6.1', { '@nuxtjs/sitemap': '9.4.0' }, 'custom_modules')
     const root = createNuxt('4.6.1', { '@nuxtjs/sitemap': '8.0.0' })
     writeFileSync(join(nuxt.options.modulesDir[0]!, '@nuxtjs/sitemap/package.json'), JSON.stringify({ name: '@nuxtjs/sitemap' }))
     nuxt.options.modulesDir.push(...root.options.modulesDir)
-    await expect(install(nuxt, [{ meta: { name: '@nuxtjs/sitemap', version: '9.2.0' } }])).resolves.toBeUndefined()
+    await expect(install(nuxt, [{ meta: { name: '@nuxtjs/sitemap', version: '9.4.0' } }])).resolves.toBeUndefined()
   })
 
   it('skips missing custom directories and rejects malformed package metadata', async () => {
-    const nuxt = createNuxt('4.6.1', { '@nuxtjs/sitemap': '9.2.0' }, 'custom_modules')
+    const nuxt = createNuxt('4.6.1', { '@nuxtjs/sitemap': '9.4.0' }, 'custom_modules')
     nuxt.options.modulesDir.unshift(join(nuxt.options.modulesDir[0]!, 'missing'))
     writeFileSync(join(nuxt.options.modulesDir[1]!, '@nuxtjs/sitemap/package.json'), '{malformed')
-    await expect(install(nuxt, [{ meta: { name: '@nuxtjs/sitemap', version: '9.2.0' } }])).rejects.toThrow(/JSON/)
+    await expect(install(nuxt, [{ meta: { name: '@nuxtjs/sitemap', version: '9.4.0' } }])).rejects.toThrow(/JSON/)
   })
 
   it('fails when the copy the app loads is older than the requirement', async () => {
@@ -112,11 +112,11 @@ describe('loaded submodule version', () => {
     await expect(install(nuxt, [
       { meta: { name: '@nuxtjs/sitemap', version: '7.3.0' } },
       { meta: { name: '@nuxtjs/robots', version: '6.1.5' } },
-    ])).rejects.toThrow('`@nuxtjs/sitemap` version (`7.3.1`) does not satisfy `>=9.2.0`')
+    ])).rejects.toThrow('`@nuxtjs/sitemap` version (`7.3.1`) does not satisfy `>=9.4.0`')
   })
 
   it('reads the package version, not a lagging module.json version', async () => {
-    const nuxt = createNuxt('4.6.1', { '@nuxtjs/sitemap': '9.2.0' })
+    const nuxt = createNuxt('4.6.1', { '@nuxtjs/sitemap': '9.4.0' })
     await expect(install(nuxt, [
       { meta: { name: '@nuxtjs/sitemap', version: '8.9.9' } },
     ])).resolves.toBeUndefined()
@@ -125,7 +125,7 @@ describe('loaded submodule version', () => {
   it('falls back to the reported version when the app cannot resolve the package', async () => {
     await expect(install(createNuxt('4.6.1'), [
       { meta: { name: 'nuxt-schema-org', version: '4.9.0' } },
-    ])).rejects.toThrow('`nuxt-schema-org` version (`4.9.0`) does not satisfy `>=7.1.1`')
+    ])).rejects.toThrow('`nuxt-schema-org` version (`4.9.0`) does not satisfy `>=7.2.0`')
   })
 
   it('checks optional modules only when the app installs them', async () => {
