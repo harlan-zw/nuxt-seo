@@ -27,6 +27,7 @@ function createNuxt(version: string, packages: Record<string, string> = {}, dire
       // Nuxt's default. With it, an incompatible `meta.compatibility` only warns and skips.
       experimental: { enforceModuleCompatibility: false },
       modulesDir: [modulesDir],
+      typescript: { hoist: [] as string[] },
     },
     hook(name: string, fn: () => unknown) {
       hooks.set(name, [...(hooks.get(name) || []), fn])

@@ -1,6 +1,7 @@
 import type { ModuleDependencies, Nuxt } from '@nuxt/schema'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { defineNuxtModule, getNuxtVersion, hasNuxtCompatibility, normalizeSemanticVersion } from '@nuxt/kit'
 import { satisfies } from 'semver'
 import { setupDevelopmentChecks } from './setup.ts'
@@ -114,13 +115,18 @@ const NuxtSEO = defineNuxtModule<ModuleOptions>({
     // disabled Nuxt SEO must return none.
     if (!isEnabled(nuxt))
       return {}
-    return {
-      ...moduleDependencies,
-      'nuxt-skew-protection': {
-        ...moduleDependencies['nuxt-skew-protection'],
-        defaults: nuxt.options.skewProtection === false ? undefined : moduleDependencies['nuxt-skew-protection'].defaults,
-      },
-    }
+    // When `modules` receives the imported module function, Nuxt resolves a bare dependency name
+    // from the app root. Name the copy that @nuxtjs/seo installs. Optional dependencies keep
+    // their names: they name the app's own copy.
+    const dependencies: ModuleDependencies = Object.fromEntries(Object.entries(moduleDependencies).map(([name, dependency]) => [
+      'optional' in dependency && dependency.optional ? name : fileURLToPath(import.meta.resolve(name)),
+      name === 'nuxt-skew-protection' ? { version: dependency.version } : dependency,
+    ]))
+    // Nuxt matches options defaults to the module key, its `meta.name` or its config key. Keep the
+    // Skew Protection defaults on its package name, so they also reach a copy the app lists by name.
+    if (nuxt.options.skewProtection !== false)
+      dependencies['nuxt-skew-protection'] = { optional: true, defaults: moduleDependencies['nuxt-skew-protection'].defaults }
+    return dependencies
   },
   defaults: {
     enabled: true,
@@ -131,6 +137,11 @@ const NuxtSEO = defineNuxtModule<ModuleOptions>({
     // nothing to check.
     if (!options.enabled)
       return
+    // Nuxt maps the types of a required dependency by its key. The keys are paths, so map the
+    // package names of the bundled modules.
+    nuxt.options.typescript.hoist.push(...Object.entries(moduleDependencies)
+      .filter(([, dependency]) => !('optional' in dependency && dependency.optional))
+      .map(([name]) => name))
     if (!await hasNuxtCompatibility({ nuxt: NUXT_COMPATIBILITY }, nuxt))
       throw new Error(`[@nuxtjs/seo] Nuxt ${getNuxtVersion(nuxt)} is not supported. @nuxtjs/seo requires Nuxt \`${SUPPORTED_NUXT}\`. ${UPGRADE_NUXT}`)
     setupDevelopmentChecks(nuxt, { tips: options.tips })
