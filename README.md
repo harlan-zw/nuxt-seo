@@ -49,7 +49,7 @@ Or install individual modules:
 npx nuxt module add sitemap robots
 ```
 
-Site Config installs automatically with any SEO module.
+Site Config installs automatically with every SEO module except Skew Protection.
 The bundle checks module versions at build time and configuration during development.
 It uses polling for Skew Protection and disables its version cookie. Your module options take precedence.
 
