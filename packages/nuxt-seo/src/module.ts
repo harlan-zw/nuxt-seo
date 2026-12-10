@@ -1,4 +1,4 @@
-import type { ModuleDependencies } from '@nuxt/schema'
+import type { ModuleDependencies, Nuxt } from '@nuxt/schema'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { defineNuxtModule, getNuxtVersion, hasNuxtCompatibility, normalizeSemanticVersion } from '@nuxt/kit'
@@ -84,15 +84,35 @@ const moduleDependencies = {
   },
 } satisfies ModuleDependencies
 
-export default defineNuxtModule<ModuleOptions>({
+/**
+ * Reads the `enabled` option that `setup()` will receive. Nuxt passes no inline options to
+ * `moduleDependencies`, so read the `['@nuxtjs/seo', options]` entry from `modules` directly.
+ * Inline options take precedence over the `nuxtseo` key, as in Nuxt's own merge.
+ */
+function isEnabled(nuxt: Nuxt): boolean {
+  const config = (nuxt.options as { nuxtseo?: Partial<ModuleOptions> | false }).nuxtseo
+  if (config === false)
+    return false
+  for (const entry of nuxt.options.modules ?? []) {
+    const [module, inline] = Array.isArray(entry) ? entry : [entry]
+    if (module !== '@nuxtjs/seo' && module !== NuxtSEO)
+      continue
+    const enabled = (inline as Partial<ModuleOptions> | undefined)?.enabled
+    if (typeof enabled === 'boolean')
+      return enabled
+    break
+  }
+  return config?.enabled !== false
+}
+
+const NuxtSEO = defineNuxtModule<ModuleOptions>({
   meta: {
     name: 'nuxtseo',
   },
   moduleDependencies(nuxt) {
     // Nuxt installs dependencies before it checks whether this module is disabled, so a
     // disabled Nuxt SEO must return none.
-    const options = (nuxt.options as { nuxtseo?: Partial<ModuleOptions> | false }).nuxtseo
-    if (options === false || options?.enabled === false)
+    if (!isEnabled(nuxt))
       return {}
     return {
       ...moduleDependencies,
@@ -140,3 +160,5 @@ export default defineNuxtModule<ModuleOptions>({
     })
   },
 })
+
+export default NuxtSEO
