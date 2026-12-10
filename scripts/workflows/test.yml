@@ -1,9 +1,12 @@
 name: CI
 
 on:
-  # Every push. reusable-ci.yml skips its jobs when only docs change, so the
-  # required checks still report.
+  # No paths-ignore: reusable-ci.yml skips its jobs when only docs change, so
+  # their checks still report.
   push:
+  # Fork pull requests get no push event in this repository, so they need this
+  # trigger for the required checks to report.
+  pull_request:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.number || github.sha }}
@@ -14,4 +17,7 @@ permissions:
 
 jobs:
   ci:
+    # A branch in this repository already runs on push. Run pull_request only
+    # for forks, so the checks do not run twice.
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
     uses: harlan-zw/nuxt-seo/.github/workflows/reusable-ci.yml@main
