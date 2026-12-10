@@ -1,4 +1,5 @@
 import type { Nuxt } from '@nuxt/schema'
+import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import NuxtSEO from '../../src/module'
 
@@ -8,7 +9,7 @@ function dependenciesFor(nuxtseo: unknown, modules?: unknown[]) {
 }
 
 async function installsBundledModules(nuxtseo: unknown, modules?: unknown[]) {
-  return Object.keys(await dependenciesFor(nuxtseo, modules) || {}).includes('@nuxtjs/sitemap')
+  return Object.keys(await dependenciesFor(nuxtseo, modules) || {}).includes(fileURLToPath(import.meta.resolve('@nuxtjs/sitemap')))
 }
 
 describe('nuxtseo config key', () => {
