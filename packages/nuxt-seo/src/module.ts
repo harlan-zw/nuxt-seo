@@ -52,7 +52,7 @@ async function resolveInstalledVersion(name: string, modulesDirs: string[]): Pro
 
 const moduleDependencies = {
   '@nuxtjs/robots': {
-    version: '>=7.2.0',
+    version: '>=7.2.1',
   },
   '@nuxtjs/sitemap': {
     version: '>=9.4.0',
