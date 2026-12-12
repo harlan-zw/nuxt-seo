@@ -1,7 +1,7 @@
 import type { Nuxt } from '@nuxt/schema'
 import type { NuxtSEOModule } from 'nuxtseo-shared/const'
 import { join } from 'node:path'
-import { addServerHandler, addServerPlugin, addServerTemplate, createResolver, getNuxtVersion } from '@nuxt/kit'
+import { addServerHandler, addServerPlugin, addServerTemplate, createResolver, getNitroVersion, getNuxtVersion } from '@nuxt/kit'
 import { getSetupTipOptOuts, parseSetupChecklistContext } from 'nuxtseo-shared/checklist'
 import { modules } from 'nuxtseo-shared/const'
 import { isAgent, isCI, resolveNitroPreset, setupNitroRuntimeCompatibility } from 'nuxtseo-shared/kit'
@@ -55,15 +55,31 @@ function getSecretSetup(appSecret: unknown, legacySecret: unknown, minimumLegacy
   return typeof secret === 'string' && secret.length >= minimumLength ? 'configured' : 'missing'
 }
 
+function inlineRuntime(nuxt: Nuxt, path: string): void {
+  // Keep Nitro3 array options separate from Nuxt4's Nitro2 types.
+  const nitro = nuxt.options.nitro as { externals?: { inline?: string[] }, noExternals?: boolean | string[] }
+  if (getNitroVersion(nuxt) === 2) {
+    nitro.externals ||= {}
+    nitro.externals.inline ||= []
+    nitro.externals.inline.push(path)
+    return
+  }
+  // Nitro 3 dropped `externals` (NUXT_B9001) and inlines through `noExternals`.
+  if (nitro.noExternals === true)
+    return
+  const inline = Array.isArray(nitro.noExternals) ? nitro.noExternals : []
+  if (!inline.includes(path))
+    inline.push(path)
+  nitro.noExternals = inline
+}
+
 export function setupDevelopmentChecks(nuxt: Nuxt, options: { tips: boolean } = { tips: true }): void {
   if (!nuxt.options.dev)
     return
 
   const resolve = createResolver(import.meta.url).resolve
   // Runtime files import Nitro virtual modules and must be bundled, including packed installs.
-  nuxt.options.nitro.externals ||= {}
-  nuxt.options.nitro.externals.inline ||= []
-  nuxt.options.nitro.externals.inline.push(resolve('./runtime'))
+  inlineRuntime(nuxt, resolve('./runtime'))
   const context = {
     tipsEnabled: options.tips !== false,
     ssr: nuxt.options.ssr !== false,

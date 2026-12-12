@@ -96,6 +96,32 @@ it.each(['nitro-v2', 'nitro-v3'])('selects the real %s builder for development r
   expect(metadata.nitroBuilder).toBe(builder)
 })
 
+it('inlines development runtime through externals on Nitro 2', () => {
+  const { nuxt } = fixture(true)
+  Object.assign(nuxt.options, { _nitroMajor: 2 })
+  setupDevelopmentChecks(nuxt)
+  const nitro = nuxt.options.nitro as Record<string, any>
+  expect(nitro.externals.inline).toEqual(['./runtime'])
+  expect(nitro.noExternals).toBeUndefined()
+})
+
+it('inlines development runtime through noExternals on Nitro 3', () => {
+  const { nuxt } = fixture(true)
+  Object.assign(nuxt.options, { _nitroMajor: 3 })
+  setupDevelopmentChecks(nuxt)
+  const nitro = nuxt.options.nitro as Record<string, any>
+  expect(nitro.externals).toBeUndefined()
+  expect(nitro.noExternals).toEqual(['./runtime'])
+})
+
+it('keeps noExternals: true on Nitro 3', () => {
+  const { nuxt } = fixture(true)
+  Object.assign(nuxt.options, { _nitroMajor: 3 })
+  Object.assign(nuxt.options.nitro, { noExternals: true })
+  setupDevelopmentChecks(nuxt)
+  expect((nuxt.options.nitro as Record<string, any>).noExternals).toBe(true)
+})
+
 function fixture(dev: boolean) {
   const hooks = new Map<string, (...args: any[]) => unknown>()
   const nuxt = {
