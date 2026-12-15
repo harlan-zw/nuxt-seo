@@ -60,10 +60,13 @@ export function setupDevelopmentChecks(nuxt: Nuxt, options: { tips: boolean } = 
     return
 
   const resolve = createResolver(import.meta.url).resolve
-  // Runtime files import Nitro virtual modules and must be bundled, including packed installs.
-  nuxt.options.nitro.externals ||= {}
-  nuxt.options.nitro.externals.inline ||= []
-  nuxt.options.nitro.externals.inline.push(resolve('./runtime'))
+  const compatibility = setupNitroRuntimeCompatibility(nuxt)
+  // Nitro 2 needs explicit inlining for the runtime's virtual imports in packed installs.
+  if (compatibility._tag === 'nitro-v2') {
+    nuxt.options.nitro.externals ||= {}
+    nuxt.options.nitro.externals.inline ||= []
+    nuxt.options.nitro.externals.inline.push(resolve('./runtime'))
+  }
   const context = {
     tipsEnabled: options.tips !== false,
     ssr: nuxt.options.ssr !== false,
@@ -147,7 +150,6 @@ export function setupDevelopmentChecks(nuxt: Nuxt, options: { tips: boolean } = 
       }
     }
     context.hasContent = nuxt.options._installedModules.some(item => item.meta?.name === '@nuxt/content' || item.meta?.name === '@harlan-zw/comark-content')
-    const compatibility = setupNitroRuntimeCompatibility(nuxt)
     addServerTemplate({
       filename: '#nuxt-seo/setup.mjs',
       getContents: () => `export default ${JSON.stringify({ nitroBuilder: compatibility._tag, installedModuleSlugs, disabledModuleSlugs, baseURL: nuxt.options.app.baseURL, homepagePaths, stateDirectory: join(nuxt.options.buildDir, 'cache/nuxt-seo'), context: parseSetupChecklistContext(context) })}`,
