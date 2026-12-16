@@ -68,7 +68,7 @@ describe('nuxt version', () => {
 
   it('accepts a bundled module whose Nuxt range matches', async () => {
     await expect(install(createNuxt('4.6.1'), [
-      { meta: { name: 'nuxt-og-image', version: '7.4.0', compatibility: { nuxt: '^4.6.1 || ^5.0.0-0' } } },
+      { meta: { name: 'nuxt-og-image', version: '7.4.1', compatibility: { nuxt: '^4.6.1 || ^5.0.0-0' } } },
     ])).resolves.toBeUndefined()
   })
 })
@@ -76,7 +76,7 @@ describe('nuxt version', () => {
 describe('loaded submodule version', () => {
   it.each([
     ['nuxt-ai-ready', '3.6.2', '3.7.1'],
-    ['nuxt-og-image', '7.3.1', '7.4.0'],
+    ['nuxt-og-image', '7.3.1', '7.4.1'],
     ['nuxt-schema-org', '7.1.3', '7.2.0'],
     ['nuxt-skew-protection', '2.0.7', '2.1.1'],
   ])('rejects %s below its minimum version', async (name, oldVersion, fixedVersion) => {

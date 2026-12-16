@@ -61,13 +61,13 @@ const moduleDependencies = {
     version: '>=6.1.0',
   },
   'nuxt-og-image': {
-    version: '>=7.4.0',
+    version: '>=7.4.1',
   },
   'nuxt-schema-org': {
     version: '>=7.2.0',
   },
   'nuxt-seo-utils': {
-    version: '>=9.2.0',
+    version: '>=9.2.1',
   },
   'nuxt-site-config': {
     version: '>=5.2.0',
