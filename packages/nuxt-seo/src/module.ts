@@ -52,10 +52,10 @@ async function resolveInstalledVersion(name: string, modulesDirs: string[]): Pro
 
 const moduleDependencies = {
   '@nuxtjs/robots': {
-    version: '>=7.2.1',
+    version: '>=7.3.1',
   },
   '@nuxtjs/sitemap': {
-    version: '>=9.4.0',
+    version: '>=9.4.1',
   },
   'nuxt-link-checker': {
     version: '>=6.1.0',
@@ -73,11 +73,11 @@ const moduleDependencies = {
     version: '>=5.2.0',
   },
   'nuxt-skew-protection': {
-    version: '>=2.1.0',
+    version: '>=2.1.1',
     defaults: { updateStrategy: 'polling', cookie: false },
   },
   'nuxt-ai-ready': {
-    version: '>=3.7.0',
+    version: '>=3.7.1',
   },
   '@nuxtjs/i18n': {
     version: '>=10.0',

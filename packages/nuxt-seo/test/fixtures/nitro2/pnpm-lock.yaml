@@ -213,14 +213,14 @@ importers:
         specifier: ^4.6.0
         version: 4.6.1
       '@nuxtjs/robots':
-        specifier: ^7.2.1
-        version: 7.2.1(ba0629edb92082bdbef4c0a49fba768b)
+        specifier: ^7.3.1
+        version: 7.3.1(ba0629edb92082bdbef4c0a49fba768b)
       '@nuxtjs/seo':
         specifier: link:../../..
         version: link:../../..
       '@nuxtjs/sitemap':
-        specifier: ^9.4.0
-        version: 9.4.0(a5d53d64da86f92c2c5468b1d65eff55)
+        specifier: ^9.4.1
+        version: 9.4.1(a5d53d64da86f92c2c5468b1d65eff55)
       '@takumi-rs/core':
         specifier: 2.19.0
         version: 2.19.0(csstype@3.2.3)
@@ -234,8 +234,8 @@ importers:
         specifier: ^4.6.1
         version: 4.6.1(@babel/plugin-syntax-jsx@7.29.7(@babel/core@7.29.7(supports-color@10.2.2)))(@babel/plugin-syntax-typescript@7.29.7(@babel/core@7.29.7(supports-color@10.2.2)))(@oxc-project/types@0.153.0)(@types/node@26.6.4)(@vue/compiler-sfc@3.5.43)(acorn@8.18.0)(confbox@0.3.2)(db0@0.3.4)(dotenv@17.4.2)(esbuild@0.28.2)(giget@3.3.1)(ioredis@5.11.1(supports-color@10.2.2))(lightningcss@1.33.0)(mlly@1.8.2)(oxc-parser@0.155.0)(rolldown@1.2.12)(rollup-plugin-visualizer@7.1.1(rolldown@1.2.12)(rollup@4.68.8))(rollup@4.68.8)(srvx@1.0.5)(supports-color@10.2.2)(terser@5.51.2)(typescript@6.0.3)(vite@8.3.2(@types/node@26.6.4)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.2)(yaml@2.9.1))(vue-tsc@3.3.12(typescript@6.0.3))(yaml@2.9.1)
       nuxt-ai-ready:
-        specifier: ^3.7.0
-        version: 3.7.0(4bd8c2ef436bf7f916318c7ac1bd0ca2)
+        specifier: ^3.7.1
+        version: 3.7.1(4bd8c2ef436bf7f916318c7ac1bd0ca2)
       nuxt-link-checker:
         specifier: ^6.1.0
         version: 6.1.0(cb2a0a816f5ee56edeb2dd74c75bf6e1)
@@ -252,8 +252,8 @@ importers:
         specifier: ^5.2.0
         version: 5.2.0(ba0629edb92082bdbef4c0a49fba768b)
       nuxt-skew-protection:
-        specifier: ^2.1.0
-        version: 2.1.0(3a9c1a0beb58e33e577a80150ac764d3)
+        specifier: ^2.1.1
+        version: 2.1.1(513fd959cb843dfa7ab82476c3ecfa74)
       nuxtseo-shared:
         specifier: ^6.0.7
         version: 6.0.7(1d27dab038816395c47bbb67801bdb26)
@@ -1078,8 +1078,8 @@ packages:
       nuxt: ^4.6.1
       vite: ^8.3.2
 
-  '@nuxtjs/robots@7.2.1':
-    resolution: {integrity: sha512-bplhyOj2gRteB9fw3JKg07B5g7XkgJ/VEHqXu7xXZipCYCzcIyYDEnCiLGBPuvwY8/hNR4ptiR4L8orcKUCMYg==}
+  '@nuxtjs/robots@7.3.1':
+    resolution: {integrity: sha512-q56Fp4QYlxHF1nt1WTu7fOwBMjaDa9RlTUw9LJrW4yHnvm/4Tq/ItfxOexcunuxRPKRG6yM8DKOYFz9bh48ryw==}
     engines: {node: ^22.22.3 || ^24.15.0 || >=26.0.0}
     peerDependencies:
       nuxt: ^4.6.0 || ^5.0.0
@@ -1091,8 +1091,8 @@ packages:
       zod:
         optional: true
 
-  '@nuxtjs/sitemap@9.4.0':
-    resolution: {integrity: sha512-S6oO/S0888EsyrxfNdYswx66sXkJmMcT1Y0segjdX6dvbl5EUdoTlWleJnecYg4cLLPCMJ+Urx98yvQAQFESQA==}
+  '@nuxtjs/sitemap@9.4.1':
+    resolution: {integrity: sha512-L+jnCSB7QYNP4235N8bqBALnu5YFsKfCpElx61nzk4DI7217ZLBJFy6NmbVcuZBh29URgfz90wp0O0a4eHxeNA==}
     engines: {node: ^22.22.3 || ^24.15.0 || >=26.0.0}
     peerDependencies:
       nuxt: ^4.6.0 || ^5.0.0
@@ -3152,8 +3152,8 @@ packages:
   nth-check@2.1.1:
     resolution: {integrity: sha512-lqjrjmaOoAnWfMmBPL+XNnynZh2+swxiX3WUE0s4yEHI6m+AwrK2UZOimIRl3X/4QctVqS8AiZjFqyOGrMXb/w==}
 
-  nuxt-ai-ready@3.7.0:
-    resolution: {integrity: sha512-6woIDfmuFRtSyb+ghK3bkGC9qCkYDrTsi87FYUzYYKdiMc0r36aMyFmQtwujZt3omECPhj4k7mjmOYXBtvaSlQ==}
+  nuxt-ai-ready@3.7.1:
+    resolution: {integrity: sha512-F4YK4x1+rQ1nOBdprSB77uN4xfFRpdaVXCgs1jlyYAGYUgLwYrG1EUoXv8cyQgQXo0Mu3G5i5umvhPAZcxq+Hw==}
     engines: {node: ^22.22.3 || ^24.15.0 || >=26.0.0}
     hasBin: true
     peerDependencies:
@@ -3286,8 +3286,8 @@ packages:
       nuxt: ^4.6.0 || ^5.0.0
       vue: ^3.5.43
 
-  nuxt-skew-protection@2.1.0:
-    resolution: {integrity: sha512-d4mi7iyj6LqL0aDAXZzdjQtoD/nuvVDRoGoyLDASaYskgmgtEbrjoutEyp9RSKNnJ50tL1ApDPR5DMq/W1Ajlg==}
+  nuxt-skew-protection@2.1.1:
+    resolution: {integrity: sha512-KU11JwIa9LojeDwrHj1aclmPa4opU8GUDxT8pRl5doWgB69rWc49Z6Q/5o2i23cYPlHOwKxiCk6njeAwnZE2xw==}
     engines: {node: ^22.22.3 || ^24.15.0 || >=26.0.0}
     hasBin: true
     peerDependencies:
@@ -5528,7 +5528,7 @@ snapshots:
       - rolldown
       - unplugin
 
-  '@nuxtjs/robots@7.2.1(ba0629edb92082bdbef4c0a49fba768b)':
+  '@nuxtjs/robots@7.3.1(ba0629edb92082bdbef4c0a49fba768b)':
     dependencies:
       '@fingerprintjs/botd': 2.0.0
       '@nuxt/kit': 4.6.4(@nuxt/schema@4.6.1)(confbox@0.3.2)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.3)(mlly@1.8.2)(oxc-parser@0.155.0)(rolldown@1.2.12)(unplugin@3.4.0(esbuild@0.28.2)(rolldown@1.2.12)(rollup@4.68.8)(vite@8.3.2(@types/node@26.6.4)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.2)(yaml@2.9.1)))
@@ -5552,7 +5552,7 @@ snapshots:
       - unplugin
       - vue
 
-  '@nuxtjs/sitemap@9.4.0(a5d53d64da86f92c2c5468b1d65eff55)':
+  '@nuxtjs/sitemap@9.4.1(a5d53d64da86f92c2c5468b1d65eff55)':
     dependencies:
       '@nuxt/kit': 4.6.4(@nuxt/schema@4.6.1)(confbox@0.3.2)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.3)(mlly@1.8.2)(oxc-parser@0.161.0)(rolldown@1.2.12)(unplugin@3.4.0(esbuild@0.28.2)(rolldown@1.2.12)(rollup@4.68.8)(vite@8.3.2(@types/node@26.6.4)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.2)(yaml@2.9.1)))
       consola: 3.4.2
@@ -7438,12 +7438,12 @@ snapshots:
     dependencies:
       boolbase: 1.0.0
 
-  nuxt-ai-ready@3.7.0(4bd8c2ef436bf7f916318c7ac1bd0ca2):
+  nuxt-ai-ready@3.7.1(4bd8c2ef436bf7f916318c7ac1bd0ca2):
     dependencies:
       '@mdream/js': 2.2.1
       '@nuxt/kit': 4.6.4(@nuxt/schema@4.6.1)(confbox@0.3.2)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.3)(mlly@1.8.2)(oxc-parser@0.155.0)(rolldown@1.2.12)(unplugin@3.4.0(esbuild@0.28.2)(rolldown@1.2.12)(rollup@4.68.8)(vite@8.3.2(@types/node@26.6.4)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.2)(yaml@2.9.1)))
-      '@nuxtjs/robots': 7.2.1(ba0629edb92082bdbef4c0a49fba768b)
-      '@nuxtjs/sitemap': 9.4.0(a5d53d64da86f92c2c5468b1d65eff55)
+      '@nuxtjs/robots': 7.3.1(ba0629edb92082bdbef4c0a49fba768b)
+      '@nuxtjs/sitemap': 9.4.1(a5d53d64da86f92c2c5468b1d65eff55)
       citty: 0.2.2
       confbox: 0.3.2
       consola: 3.4.2
@@ -7726,7 +7726,7 @@ snapshots:
       - unplugin
       - zod
 
-  nuxt-skew-protection@2.1.0(3a9c1a0beb58e33e577a80150ac764d3):
+  nuxt-skew-protection@2.1.1(513fd959cb843dfa7ab82476c3ecfa74):
     dependencies:
       '@nuxt/kit': 4.6.4(@nuxt/schema@4.6.1)(confbox@0.3.2)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.3)(mlly@1.8.2)(oxc-parser@0.155.0)(rolldown@1.2.12)(unplugin@3.4.0(esbuild@0.28.2)(rolldown@1.2.12)(rollup@4.68.8)(vite@8.3.2(@types/node@26.6.4)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.2)(yaml@2.9.1)))
       '@vueuse/core': 15.0.0(vue@3.5.43(typescript@6.0.3))
@@ -7737,7 +7737,7 @@ snapshots:
       pathe: 2.0.3
       unstorage: 1.17.6(db0@0.3.4)(ioredis@5.11.1(supports-color@10.2.2))
     optionalDependencies:
-      '@nuxtjs/robots': 7.2.1(ba0629edb92082bdbef4c0a49fba768b)
+      '@nuxtjs/robots': 7.3.1(ba0629edb92082bdbef4c0a49fba768b)
       nuxt-site-config: 5.2.0(ba0629edb92082bdbef4c0a49fba768b)
     transitivePeerDependencies:
       - '@azure/app-configuration'

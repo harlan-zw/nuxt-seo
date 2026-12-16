@@ -201,11 +201,11 @@ catalogs:
       specifier: ^10.6.0
       version: 10.6.0
     '@nuxtjs/robots':
-      specifier: ^7.2.1
-      version: 7.2.1
+      specifier: ^7.3.1
+      version: 7.3.1
     '@nuxtjs/sitemap':
-      specifier: ^9.4.0
-      version: 9.4.0
+      specifier: ^9.4.1
+      version: 9.4.1
     '@resvg/resvg-js':
       specifier: ^2.6.2
       version: 2.6.2
@@ -273,8 +273,8 @@ catalogs:
       specifier: ^4.6.1
       version: 4.6.1
     nuxt-ai-ready:
-      specifier: ^3.7.0
-      version: 3.7.0
+      specifier: ^3.7.1
+      version: 3.7.1
     nuxt-link-checker:
       specifier: ^6.1.0
       version: 6.1.0
@@ -291,8 +291,8 @@ catalogs:
       specifier: ^5.2.0
       version: 5.2.0
     nuxt-skew-protection:
-      specifier: ^2.1.0
-      version: 2.1.0
+      specifier: ^2.1.1
+      version: 2.1.1
     ofetch:
       specifier: ^1.5.1
       version: 1.5.1
@@ -534,13 +534,13 @@ importers:
         version: 4.6.1(@nuxt/schema@4.6.1)(confbox@0.3.2)(dotenv@17.4.2)(giget@3.3.0)(jiti@2.7.0)(magic-string@1.4.5)(mlly@1.8.2)(oxc-parser@0.155.0)(rolldown@1.2.12)(unplugin@3.4.0(esbuild@0.28.2)(rolldown@1.2.12)(rollup@4.68.8)(vite@8.3.2(@types/node@26.6.3)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(yaml@2.9.1)))
       '@nuxtjs/robots':
         specifier: 'catalog:'
-        version: 7.2.1(6a497f28d818672834a55e583f59dcac)
+        version: 7.3.1(6a497f28d818672834a55e583f59dcac)
       '@nuxtjs/sitemap':
         specifier: 'catalog:'
-        version: 9.4.0(d13208da0bf337a565dce7d243bfddfe)
+        version: 9.4.1(d13208da0bf337a565dce7d243bfddfe)
       nuxt-ai-ready:
         specifier: 'catalog:'
-        version: 3.7.0(c243e01393fa82608b44073d44470065)
+        version: 3.7.1(c243e01393fa82608b44073d44470065)
       nuxt-link-checker:
         specifier: 'catalog:'
         version: 6.1.0(4b81194b10e08d7debde41d80df65858)
@@ -558,7 +558,7 @@ importers:
         version: 5.2.0(2a84258458b3b83822e31fb2be5f255f)
       nuxt-skew-protection:
         specifier: 'catalog:'
-        version: 2.1.0(1f307094cd0a28819813809c3c8521fe)
+        version: 2.1.1(76ddfb6d3dee47b259940f42615cf225)
       nuxtseo-shared:
         specifier: workspace:*
         version: link:../shared
@@ -2663,8 +2663,8 @@ packages:
   '@nuxtjs/mdc@0.23.1':
     resolution: {integrity: sha512-H+e/eO/Uj5Apb3YwFQs3X0e6HsIPYEm++/lEDFGuQCvPxUh89idhsZRnYQ5EQgAMge5uTS2hmSYIH4mX8xj+Hw==}
 
-  '@nuxtjs/robots@7.2.1':
-    resolution: {integrity: sha512-bplhyOj2gRteB9fw3JKg07B5g7XkgJ/VEHqXu7xXZipCYCzcIyYDEnCiLGBPuvwY8/hNR4ptiR4L8orcKUCMYg==}
+  '@nuxtjs/robots@7.3.1':
+    resolution: {integrity: sha512-q56Fp4QYlxHF1nt1WTu7fOwBMjaDa9RlTUw9LJrW4yHnvm/4Tq/ItfxOexcunuxRPKRG6yM8DKOYFz9bh48ryw==}
     engines: {node: ^22.22.3 || ^24.15.0 || >=26.0.0}
     peerDependencies:
       nuxt: ^4.6.0 || ^5.0.0
@@ -2676,8 +2676,8 @@ packages:
       zod:
         optional: true
 
-  '@nuxtjs/sitemap@9.4.0':
-    resolution: {integrity: sha512-S6oO/S0888EsyrxfNdYswx66sXkJmMcT1Y0segjdX6dvbl5EUdoTlWleJnecYg4cLLPCMJ+Urx98yvQAQFESQA==}
+  '@nuxtjs/sitemap@9.4.1':
+    resolution: {integrity: sha512-L+jnCSB7QYNP4235N8bqBALnu5YFsKfCpElx61nzk4DI7217ZLBJFy6NmbVcuZBh29URgfz90wp0O0a4eHxeNA==}
     engines: {node: ^22.22.3 || ^24.15.0 || >=26.0.0}
     peerDependencies:
       nuxt: ^4.6.0 || ^5.0.0
@@ -6181,6 +6181,7 @@ packages:
   dts-resolver@3.0.0:
     resolution: {integrity: sha512-1T1f+z+4tl9XD+m+0HBgWoL/nm0bOIffyWaUuUSBlFg/86IWvfx+wjNaO/ybU0AJzG9/Mi5hBUgGV6zCmWEN7Q==}
     engines: {node: ^22.18.0 || >=24.0.0}
+    deprecated: 'Deprecated: oxc-resolver now has a built-in .d.ts resolver. Use ResolverFactory#resolveDtsSync from oxc-resolver >= 11.25.0 instead. See https://github.com/sxzz/dts-resolver#migration'
     peerDependencies:
       oxc-resolver: '>=11.0.0'
     peerDependenciesMeta:
@@ -7683,6 +7684,7 @@ packages:
   marked-terminal@7.3.0:
     resolution: {integrity: sha512-t4rBvPsHc57uE/2nJOLmMbZCQ4tgAccAED3ngXQqW6g+TxA488JzJ+FK3lQkzBQOI1mRV/r/Kq+1ZlJ4D0owQw==}
     engines: {node: '>=16.0.0'}
+    deprecated: Contains a bug, please upgrade to 7.3.1
     peerDependencies:
       marked: '>=1 <16'
 
@@ -8109,8 +8111,8 @@ packages:
   nth-check@2.1.1:
     resolution: {integrity: sha512-lqjrjmaOoAnWfMmBPL+XNnynZh2+swxiX3WUE0s4yEHI6m+AwrK2UZOimIRl3X/4QctVqS8AiZjFqyOGrMXb/w==}
 
-  nuxt-ai-ready@3.7.0:
-    resolution: {integrity: sha512-6woIDfmuFRtSyb+ghK3bkGC9qCkYDrTsi87FYUzYYKdiMc0r36aMyFmQtwujZt3omECPhj4k7mjmOYXBtvaSlQ==}
+  nuxt-ai-ready@3.7.1:
+    resolution: {integrity: sha512-F4YK4x1+rQ1nOBdprSB77uN4xfFRpdaVXCgs1jlyYAGYUgLwYrG1EUoXv8cyQgQXo0Mu3G5i5umvhPAZcxq+Hw==}
     engines: {node: ^22.22.3 || ^24.15.0 || >=26.0.0}
     hasBin: true
     peerDependencies:
@@ -8250,8 +8252,8 @@ packages:
       nuxt: ^4.6.0 || ^5.0.0
       vue: ^3.5.43
 
-  nuxt-skew-protection@2.1.0:
-    resolution: {integrity: sha512-d4mi7iyj6LqL0aDAXZzdjQtoD/nuvVDRoGoyLDASaYskgmgtEbrjoutEyp9RSKNnJ50tL1ApDPR5DMq/W1Ajlg==}
+  nuxt-skew-protection@2.1.1:
+    resolution: {integrity: sha512-KU11JwIa9LojeDwrHj1aclmPa4opU8GUDxT8pRl5doWgB69rWc49Z6Q/5o2i23cYPlHOwKxiCk6njeAwnZE2xw==}
     engines: {node: ^22.22.3 || ^24.15.0 || >=26.0.0}
     hasBin: true
     peerDependencies:
@@ -15546,7 +15548,7 @@ snapshots:
       - supports-color
       - unplugin
 
-  '@nuxtjs/robots@7.2.1(6a497f28d818672834a55e583f59dcac)':
+  '@nuxtjs/robots@7.3.1(6a497f28d818672834a55e583f59dcac)':
     dependencies:
       '@fingerprintjs/botd': 2.0.0
       '@nuxt/kit': 4.6.1(@nuxt/schema@4.6.1)(confbox@0.3.2)(dotenv@17.4.2)(giget@3.3.0)(jiti@2.7.0)(magic-string@1.4.5)(mlly@1.8.2)(oxc-parser@0.155.0)(rolldown@1.2.12)(unplugin@3.4.0(esbuild@0.28.2)(rolldown@1.2.12)(rollup@4.68.8)(vite@8.3.2(@types/node@26.6.3)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(yaml@2.9.1)))
@@ -15573,7 +15575,7 @@ snapshots:
       - unplugin
       - vue
 
-  '@nuxtjs/sitemap@9.4.0(d13208da0bf337a565dce7d243bfddfe)':
+  '@nuxtjs/sitemap@9.4.1(d13208da0bf337a565dce7d243bfddfe)':
     dependencies:
       '@nuxt/kit': 4.6.1(@nuxt/schema@4.6.1)(confbox@0.3.2)(dotenv@17.4.2)(giget@3.3.0)(jiti@2.7.0)(magic-string@1.4.5)(mlly@1.8.2)(oxc-parser@0.161.0)(rolldown@1.2.12)(unplugin@3.4.0(esbuild@0.28.2)(rolldown@1.2.12)(rollup@4.68.8)(vite@8.3.2(@types/node@26.6.3)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(yaml@2.9.1)))
       consola: 3.4.2
@@ -21849,12 +21851,12 @@ snapshots:
     dependencies:
       boolbase: 1.0.0
 
-  nuxt-ai-ready@3.7.0(c243e01393fa82608b44073d44470065):
+  nuxt-ai-ready@3.7.1(c243e01393fa82608b44073d44470065):
     dependencies:
       '@mdream/js': 2.2.1
       '@nuxt/kit': 4.6.1(@nuxt/schema@4.6.1)(confbox@0.3.2)(dotenv@17.4.2)(giget@3.3.0)(jiti@2.7.0)(magic-string@1.4.5)(mlly@1.8.2)(oxc-parser@0.155.0)(rolldown@1.2.12)(unplugin@3.4.0(esbuild@0.28.2)(rolldown@1.2.12)(rollup@4.68.8)(vite@8.3.2(@types/node@26.6.3)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(yaml@2.9.1)))
-      '@nuxtjs/robots': 7.2.1(6a497f28d818672834a55e583f59dcac)
-      '@nuxtjs/sitemap': 9.4.0(d13208da0bf337a565dce7d243bfddfe)
+      '@nuxtjs/robots': 7.3.1(6a497f28d818672834a55e583f59dcac)
+      '@nuxtjs/sitemap': 9.4.1(d13208da0bf337a565dce7d243bfddfe)
       citty: 0.2.2
       confbox: 0.3.2
       consola: 3.4.2
@@ -22260,7 +22262,7 @@ snapshots:
       - rolldown
       - unplugin
 
-  nuxt-skew-protection@2.1.0(1f307094cd0a28819813809c3c8521fe):
+  nuxt-skew-protection@2.1.1(76ddfb6d3dee47b259940f42615cf225):
     dependencies:
       '@nuxt/kit': 4.6.1(@nuxt/schema@4.6.1)(confbox@0.3.2)(dotenv@17.4.2)(giget@3.3.0)(jiti@2.7.0)(magic-string@1.4.5)(mlly@1.8.2)(oxc-parser@0.155.0)(rolldown@1.2.12)(unplugin@3.4.0(esbuild@0.28.2)(rolldown@1.2.12)(rollup@4.68.8)(vite@8.3.2(@types/node@26.6.3)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(yaml@2.9.1)))
       '@vueuse/core': 15.0.0(vue@3.5.43(typescript@6.0.3))
@@ -22271,7 +22273,7 @@ snapshots:
       pathe: 2.0.3
       unstorage: 1.17.6(db0@0.3.4(better-sqlite3@13.0.3))(ioredis@5.11.1(supports-color@10.2.2))
     optionalDependencies:
-      '@nuxtjs/robots': 7.2.1(6a497f28d818672834a55e583f59dcac)
+      '@nuxtjs/robots': 7.3.1(6a497f28d818672834a55e583f59dcac)
       nuxt-site-config: 5.2.0(2a84258458b3b83822e31fb2be5f255f)
     transitivePeerDependencies:
       - '@azure/app-configuration'
