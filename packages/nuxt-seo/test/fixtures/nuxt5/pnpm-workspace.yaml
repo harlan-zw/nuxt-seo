@@ -2,27 +2,28 @@ ignoreWorkspaceRootCheck: true
 blockExoticSubdeps: false
 minimumReleaseAgeExcludePrune: true
 minimumReleaseAgeExclude:
-  - "@nuxt/kit-nightly@5.0.0-2610061032-c7ad8cd"
-  - "@nuxt/nitro-server-nightly@5.0.0-2610061032-c7ad8cd"
-  - "@nuxt/schema-nightly@5.0.0-2610061032-c7ad8cd"
-  - "@nuxt/vite-builder-nightly@5.0.0-2610061032-c7ad8cd"
-  - "@nuxt/vite-server-nightly@5.0.0-2610061032-c7ad8cd"
-  - nuxt-nightly@5.0.0-2610061032-c7ad8cd
-  - "@nuxtjs/robots@7.2.1"
-  - "@nuxtjs/sitemap@9.4.0"
-  - nuxt-ai-ready@3.7.0
+  - "@nuxt/kit-nightly@5.0.0-2612151807-7970d1c"
+  - "@nuxt/nitro-server-nightly@5.0.0-2612151807-7970d1c"
+  - "@nuxt/schema-nightly@5.0.0-2612151807-7970d1c"
+  - "@nuxt/vite-builder-nightly@5.0.0-2612151807-7970d1c"
+  - "@nuxt/vite-server-nightly@5.0.0-2612151807-7970d1c"
+  - nuxt-nightly@5.0.0-2612151807-7970d1c
+  - "@nuxtjs/robots@7.3.1"
+  - "@nuxtjs/sitemap@9.4.1"
+  - nuxt-ai-ready@3.7.1
   - nuxt-link-checker@6.1.0
-  - nuxt-og-image@7.4.0
+  - nuxt-og-image@7.4.1
   - nuxt-schema-org@7.2.0
-  - nuxt-seo-utils@9.2.0
+  - nuxt-seo-utils@9.2.1
   - nuxt-site-config-kit@5.2.0
   - nuxt-site-config@5.2.0
-  - nuxt-skew-protection@2.1.0
+  - nuxt-skew-protection@2.1.1
   - nuxtseo-shared@6.0.7
   - site-config-stack@5.2.0
   - "@unhead/bundler@3.5.0"
   - "@unhead/vue@3.5.0"
   - unhead@3.5.0
+  - "@nuxt/nitro-compat-nightly@5.0.0-2612151807-7970d1c"
 trustPolicy: no-downgrade
 trustPolicyIgnoreAfter: 262800
 trustPolicyExclude:
@@ -103,7 +104,7 @@ overrides:
   semver: ^7.8.5
   stylehacks: 9.0.7
   unhead: ^3.5.0
-  vue: ^3.5.43
+  vue: ^3.5.47
 allowBuilds:
   "@firebase/util": false
   "@parcel/watcher": true

@@ -9,7 +9,13 @@ export default defineNuxtConfig({
     credits: false,
   },
 
+  // Nuxt 5 defaults to Open Graph tags only, so both builds use that default.
+  seo: {
+    automaticTwitterTags: false,
+  },
+
   ogImage: {
+    includeTwitter: false,
     security: {
       secret: 'nuxtseo-compatibility-fixture-secret',
     },
