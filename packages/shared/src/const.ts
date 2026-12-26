@@ -96,7 +96,7 @@ export const LinkCheckerModule: NuxtSEOModule = {
   slug: 'link-checker',
   label: 'Link Checker',
   icon: 'i-carbon-cloud-satellite-link',
-  description: 'Find and magically fix links that may be negatively effecting your SEO.',
+  description: 'Find and magically fix links that may be negatively affecting your SEO.',
   repo: 'harlan-zw/nuxt-link-checker',
   npm: 'nuxt-link-checker',
   playgrounds: {
@@ -110,7 +110,7 @@ export const SeoUtilsModule: NuxtSEOModule = {
   slug: 'seo-utils',
   label: 'SEO Utils',
   icon: 'i-carbon-tools',
-  description: 'SEO utilities to improve your Nuxt sites discoverability and shareability.',
+  description: 'SEO utilities to improve your Nuxt site\'s discoverability and shareability.',
   repo: 'harlan-zw/nuxt-seo-utils',
   npm: 'nuxt-seo-utils',
   playgrounds: {
