@@ -127,9 +127,11 @@ export function switchToModule(moduleName: string): void {
   if (!devtoolsClient)
     return
 
+  const slug = findModuleByName(moduleName)?.slug
   const iframe = devtoolsClient.host?.getIframe?.()
-  if (iframe) {
-    iframe.src = `/__nuxt_devtools__/client/modules/custom-${moduleName}`
+  if (iframe && slug) {
+    // Must match the tab name registered by nuxtseo-devtools-host
+    iframe.src = `/__nuxt_devtools__/client/modules/custom-nuxt-seo-${slug}`
   }
 
   showModuleSplash.value = false
