@@ -141,6 +141,17 @@ describe('__NUXT_DATA__ payload size check', () => {
     expect(cappedResult).toBeUndefined()
     expect(cappedCancel).toBe(true)
     expect(pulled).toBeLessThanOrEqual(3)
+
+    // A single oversized chunk is sliced to maxInspectBytes before decoding.
+    const singleOversized = new ReadableStream<Uint8Array>({
+      start(controller) {
+        const prefix = 'a'.repeat(200)
+        const hiddenPayload = `<script id="__NUXT_DATA__">${'b'.repeat(200)}</script>`
+        controller.enqueue(encoder.encode(prefix + hiddenPayload))
+        controller.close()
+      },
+    })
+    expect(await measureNuxtDataPayloadFromStream(singleOversized, { limitBytes: 100, maxInspectBytes: 128 })).toBeUndefined()
   })
 })
 
@@ -188,13 +199,26 @@ describe('site soft-404 check', () => {
     })).toBeUndefined()
   })
 
-  it('does not confuse noimageindex or non-robots meta tags with noindex', () => {
+  it('does not confuse noimageindex, crawler-scoped noindex, commented meta tags, or non-robots meta tags with global noindex', () => {
     expect(checkSoft404Response({
       path: '/nuxt-seo-404-probe',
       status: 200,
       xRobotsTag: 'noimageindex',
       html: '<html><head><meta name="description" content="noindex"></head></html>',
     })?._tag).toBe('SiteSoft404')
+
+    expect(checkSoft404Response({
+      path: '/nuxt-seo-404-probe',
+      status: 200,
+      xRobotsTag: 'googlebot-news: noindex',
+      html: '<html><head><!-- <meta name="robots" content="noindex"> --></head><body>Catch-all</body></html>',
+    })?._tag).toBe('SiteSoft404')
+
+    expect(checkSoft404Response({
+      path: '/nuxt-seo-404-probe',
+      status: 200,
+      xRobotsTag: 'all: noindex',
+    })).toBeUndefined()
   })
 
   it.each([

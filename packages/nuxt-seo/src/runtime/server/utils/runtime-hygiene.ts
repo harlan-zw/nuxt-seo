@@ -10,7 +10,8 @@ const META_TAG_RE = /<meta\b[^>]*>/gi
 const META_NAME_RE = /(?:^|\s)name\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/i
 const META_CONTENT_RE = /(?:^|\s)content\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/i
 const META_PRODUCTION_CONTENT_RE = /(?:^|\s)data-production-content\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/i
-const ROBOTS_BOT_PREFIX_RE = /^[^:]+:/
+const ROBOTS_SCOPED_RULE_RE = /^([\w-]+)\s*:\s*(\S.*)$/
+const ROBOTS_PARAMETER_DIRECTIVE_RE = /^(?:max-snippet|max-image-preview|max-video-preview|unavailable_after)$/i
 const WHITESPACE_OR_COMMA_RE = /[\s,]+/
 
 const textEncoder = new TextEncoder()
@@ -188,8 +189,10 @@ export async function measureNuxtDataPayloadFromStream(
       const { done, value } = await reader.read()
       if (done)
         break
-      totalBytes += value.byteLength
-      buffer += decoder.decode(value, { stream: true })
+      const remaining = maxInspectBytes - totalBytes
+      const slice = value.byteLength > remaining ? value.subarray(0, Math.max(0, remaining)) : value
+      totalBytes += slice.byteLength
+      buffer += decoder.decode(slice, { stream: true })
       if (!insidePayload) {
         const openMatch = SCRIPT_NUXT_DATA_OPEN_RE.exec(buffer)
         if (openMatch) {
@@ -256,12 +259,49 @@ function hasNoindexDirective(value: string): boolean {
 function hasNoindexRobotsHeader(xRobotsTag: string | null | undefined): boolean {
   if (!xRobotsTag)
     return false
-  return xRobotsTag.split(',').some(rule => hasNoindexDirective(rule.replace(ROBOTS_BOT_PREFIX_RE, '')))
+  let crawlerScoped = false
+  for (const segment of xRobotsTag.split(',')) {
+    const trimmed = segment.trim()
+    if (!trimmed)
+      continue
+    const scopedMatch = ROBOTS_SCOPED_RULE_RE.exec(trimmed)
+    if (scopedMatch) {
+      const prefix = scopedMatch[1]!
+      if (ROBOTS_PARAMETER_DIRECTIVE_RE.test(prefix))
+        continue
+      crawlerScoped = prefix.toLowerCase() !== 'all'
+      if (!crawlerScoped && hasNoindexDirective(scopedMatch[2]!))
+        return true
+      continue
+    }
+    if (!crawlerScoped && hasNoindexDirective(trimmed))
+      return true
+  }
+  return false
+}
+
+function stripHtmlComments(html: string): string {
+  let result = ''
+  let cursor = 0
+  while (cursor < html.length) {
+    const start = html.indexOf('<!--', cursor)
+    if (start === -1) {
+      result += html.slice(cursor)
+      break
+    }
+    result += html.slice(cursor, start)
+    const end = html.indexOf('-->', start + 4)
+    if (end === -1)
+      break
+    cursor = end + 3
+  }
+  return result
 }
 
 function hasNoindexRobotsMeta(html: string): boolean {
+  const uncommented = stripHtmlComments(html)
   META_TAG_RE.lastIndex = 0
-  let match = META_TAG_RE.exec(html)
+  let match = META_TAG_RE.exec(uncommented)
   while (match) {
     const tag = match[0]
     const nameMatch = META_NAME_RE.exec(tag)
@@ -274,7 +314,7 @@ function hasNoindexRobotsMeta(html: string): boolean {
       if (hasNoindexDirective(content))
         return true
     }
-    match = META_TAG_RE.exec(html)
+    match = META_TAG_RE.exec(uncommented)
   }
   return false
 }

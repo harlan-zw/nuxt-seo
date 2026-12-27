@@ -97,9 +97,13 @@ export default defineNitroPlugin((nitroApp) => {
     const installedModuleSlugs = new Set<NuxtSEOModule['slug']>(setup.installedModuleSlugs)
     const disabledModuleSlugs = new Set<NuxtSEOModule['slug']>(setup.disabledModuleSlugs)
     const siteConfig = { ...getSiteConfig(event, { debug: true }) }
-    const skipSoft404Probe = setup.context?.ssr === false
-      || siteConfig.indexable === false
-      || String(siteConfig.indexable) === 'false'
+    // Site Config v5 defaults indexable to env === 'production' (false in dev) with no _context.indexable.
+    // Only skip the probe when indexable: false was explicitly configured, not from the dev default.
+    const indexableSource = (siteConfig as { _context?: { indexable?: unknown } })._context?.indexable
+    const explicitlyNonIndexable = (siteConfig.indexable === false || String(siteConfig.indexable) === 'false')
+      && typeof indexableSource === 'string'
+      && indexableSource.length > 0
+    const skipSoft404Probe = setup.context?.ssr === false || explicitlyNonIndexable
     const [debugData, soft404] = await Promise.all([
       collectSetupDebugData({
         installedModuleSlugs,

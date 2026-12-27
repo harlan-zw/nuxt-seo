@@ -506,9 +506,11 @@ describe('dev runtime hygiene checks in setup plugin', () => {
     expect(cloneSpy).not.toHaveBeenCalled()
   })
 
-  it('probes for site soft-404 with mockProductionEnv=true once on homepage in SSR mode and skips SPA or non-indexable sites', async () => {
+  it('probes for site soft-404 with mockProductionEnv=true in default dev SSR (where Site Config defaults indexable to false) and skips SPA or explicitly non-indexable sites', async () => {
     runtime.setup.baseURL = '/app/'
     runtime.setup.homepagePaths = ['/app/']
+    // Site Config v5 defaults indexable to false in development with no _context.indexable source.
+    runtime.siteConfig = { url: 'https://example.com', name: 'Example', env: 'development', indexable: false, _context: { env: 'nuxt-site-config:init' } }
     runtime.fetchRaw.mockResolvedValue(new Response('<html><body>Soft 404</body></html>', {
       status: 200,
       headers: { 'content-type': 'text/html', 'x-robots-tag': 'index, follow' },
@@ -528,10 +530,10 @@ describe('dev runtime hygiene checks in setup plugin', () => {
     await vi.waitFor(() => expect(runtime.report).toHaveBeenCalledOnce())
     expect(runtime.fetchRaw).not.toHaveBeenCalled()
 
-    // Explicitly non-indexable site (site.indexable === false) skips the soft-404 probe.
+    // Explicitly non-indexable site (site.indexable === false with explicit config source) skips the soft-404 probe.
     vi.clearAllMocks()
     runtime.setup.context = { ssr: true }
-    runtime.siteConfig = { url: 'https://example.com', name: 'Example', indexable: false }
+    runtime.siteConfig = { url: 'https://example.com', name: 'Example', indexable: false, _context: { indexable: 'nuxt-config' } }
     const privateHooks = new Map<string, (...args: any[]) => unknown>()
     setupPlugin({ hooks: { hook: (name: string, callback: (...args: any[]) => unknown) => privateHooks.set(name, callback) } } as never)
     privateHooks.get('render:response')!({ statusCode: 200, headers: { 'content-type': 'text/html' }, body: '<html></html>' }, { event: { path: '/app/', context: {} } })
