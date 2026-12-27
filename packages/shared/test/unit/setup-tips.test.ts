@@ -127,4 +127,35 @@ describe('config-based optimization tips', () => {
     expect(formatSetupReport(results)).toContain('More optional tips: 1. Open DevTools to see all tips.')
     expect(formatSetupReport(results, { showTips: false })).not.toContain('More optional tips:')
   })
+
+  it('recommends canonical host redirects for SSR server apps unless enabled or opted out', () => {
+    const base: SetupChecklistInput = {
+      installedModuleSlugs: new Set(['seo-utils']),
+      debugData: new Map(),
+      context: { ...app, moduleOptions: { 'seo-utils': { enabled: true, redirectToCanonicalSiteUrl: false } } },
+    }
+    const emitted = tips(base)
+    expect(emitted.some(item => item.id === 'redirect-to-canonical-site-url')).toBe(true)
+    expect(emitted[0]?.action).toContain('redirectToCanonicalSiteUrl: true')
+
+    for (const change of [
+      { isPrerendered: true },
+      { ssr: false },
+      { moduleOptions: { 'seo-utils': { enabled: true, redirectToCanonicalSiteUrl: true } } },
+      { optOuts: { 'seo-utils': ['redirectToCanonicalSiteUrl'] } },
+      { moduleOptions: { 'seo-utils': { enabled: true } } },
+    ]) {
+      expect(tips({ ...base, context: { ...base.context!, ...change } })).toEqual([])
+    }
+    expect(tips({ ...base, disabledModuleSlugs: new Set(['seo-utils']) })).toEqual([])
+
+    const parsed = parseSetupChecklistContext({
+      ...app,
+      moduleOptions: { 'seo-utils': { enabled: true, redirectToCanonicalSiteUrl: false, secret: 'ignore' } },
+      optOuts: { 'seo-utils': ['redirectToCanonicalSiteUrl', 'unknown'] },
+    })!
+    expect(parsed.moduleOptions?.['seo-utils']).toEqual({ enabled: true, redirectToCanonicalSiteUrl: false })
+    expect(parsed.optOuts?.['seo-utils']).toEqual(['redirectToCanonicalSiteUrl'])
+    expect(getSetupTipOptOuts('seo-utils', { redirectToCanonicalSiteUrl: false })).toEqual(['redirectToCanonicalSiteUrl'])
+  })
 })

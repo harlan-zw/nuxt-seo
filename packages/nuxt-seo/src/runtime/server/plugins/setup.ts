@@ -4,8 +4,9 @@ import { evaluateSetupChecklist } from 'nuxtseo-shared/checklist'
 import { createModuleLogger } from 'nuxtseo-shared/utils'
 import setup from '#nuxt-seo/setup.mjs'
 import { getRequestURL, getResponseHeader } from '#nuxtseo/h3'
-import { defineNitroPlugin, fetchWithEvent } from '#nuxtseo/nitro'
+import { defineNitroPlugin, fetchRawWithEvent, fetchWithEvent } from '#nuxtseo/nitro'
 import { getSiteConfig } from '#site-config/server'
+import { createRuntimeHygieneMonitor, probeSiteSoft404 } from '../utils/runtime-hygiene'
 import { collectSetupDebugData, createHomepageSetupCheck, reportSetupChecklist } from '../utils/setup'
 import { claimSetupReport } from '../utils/setup-report'
 
@@ -14,18 +15,89 @@ interface Nitro3ResponseHooks {
   hook: (name: 'response', callback: (response: Response, event: SetupEvent) => void) => void
 }
 
+function readRecordHeader(headers: Record<string, unknown>, name: string): unknown {
+  if (name in headers)
+    return headers[name]
+  const match = Object.keys(headers).find(key => key.toLowerCase() === name)
+  return match ? headers[match] : undefined
+}
+
+function readEventResponseHeader(event: SetupEvent, name: string): string | string[] | number | undefined {
+  try {
+    return getResponseHeader(event, name)
+  }
+  catch {
+    // Unit fixtures and partial mock events may omit Node response bindings.
+    return undefined
+  }
+}
+
+function readHeadersSetCookie(headers: Headers): string | string[] | undefined {
+  if (typeof headers.getSetCookie === 'function') {
+    const cookies = headers.getSetCookie()
+    return cookies.length ? cookies : undefined
+  }
+  return headers.get('set-cookie') || undefined
+}
+
+function toStringHeader(value: unknown): string | undefined {
+  if (typeof value === 'string')
+    return value
+  if (Array.isArray(value))
+    return value.filter((item): item is string => typeof item === 'string').join(', ') || undefined
+  return undefined
+}
+
+function toSetCookieList(value: unknown): string[] {
+  if (typeof value === 'string')
+    return value ? [value] : []
+  if (Array.isArray(value))
+    return value.filter((item): item is string => typeof item === 'string' && item.length > 0)
+  return []
+}
+
+function readNitro2CacheControl(headers: Headers | Record<string, unknown> | undefined, event: SetupEvent): string | undefined {
+  const fromHeaders = headers
+    ? headers instanceof Headers ? headers.get('cache-control') : toStringHeader(readRecordHeader(headers, 'cache-control'))
+    : undefined
+  return fromHeaders || toStringHeader(readEventResponseHeader(event, 'cache-control'))
+}
+
+function readNitro2SetCookie(headers: Headers | Record<string, unknown> | undefined, event: SetupEvent): string | string[] | undefined {
+  const fromHeaders = headers
+    ? headers instanceof Headers ? readHeadersSetCookie(headers) : readRecordHeader(headers, 'set-cookie')
+    : undefined
+  const combined = [
+    ...toSetCookieList(fromHeaders),
+    ...toSetCookieList(readEventResponseHeader(event, 'set-cookie')),
+  ]
+  return combined.length ? combined : undefined
+}
+
 export default defineNitroPlugin((nitroApp) => {
   const logger = createModuleLogger('Nuxt SEO')
-  const check = createHomepageSetupCheck(setup.baseURL, async ({ event }: HomepageResponse & { event: Parameters<typeof fetchWithEvent>[0] }) => {
+  const monitor = createRuntimeHygieneMonitor({
+    baseURL: setup.baseURL,
+    warn: message => logger.warn(message),
+  })
+  const check = createHomepageSetupCheck(setup.baseURL, async ({ event }: HomepageResponse & { event: SetupEvent }) => {
     const installedModuleSlugs = new Set<NuxtSEOModule['slug']>(setup.installedModuleSlugs)
     const disabledModuleSlugs = new Set<NuxtSEOModule['slug']>(setup.disabledModuleSlugs)
     const siteConfig = { ...getSiteConfig(event, { debug: true }) }
-    const debugData = await collectSetupDebugData({
-      installedModuleSlugs,
-      disabledModuleSlugs,
-      baseURL: setup.baseURL,
-      fetch: (path, signal) => fetchWithEvent(event, path, { signal }),
-    })
+    const [debugData, soft404] = await Promise.all([
+      collectSetupDebugData({
+        installedModuleSlugs,
+        disabledModuleSlugs,
+        baseURL: setup.baseURL,
+        fetch: (path, signal) => fetchWithEvent(event, path, { signal }),
+      }),
+      setup.context?.ssr === false
+        ? undefined
+        : probeSiteSoft404({
+            baseURL: setup.baseURL,
+            fetch: (path, signal) => fetchRawWithEvent(event, path, { signal, redirect: 'manual' }),
+          }),
+    ])
     // Homepage route rules and request-time updates can differ from debug routes.
     debugData.set('site-config', { ...debugData.get('site-config'), config: siteConfig })
     if (debugData.has('sitemap'))
@@ -37,6 +109,8 @@ export default defineNitroPlugin((nitroApp) => {
       warn: message => logger.warn(message),
       info: message => logger.info(message),
     })
+    if (soft404)
+      logger.warn(soft404.message)
   }, (cause) => {
     logger.warn('Setup checks could not complete:', cause)
   }, setup.homepagePaths)
@@ -45,16 +119,52 @@ export default defineNitroPlugin((nitroApp) => {
     // The source checkout uses Nitro 2 types, so narrow only this public hook boundary.
     const hooks = nitroApp.hooks as unknown as Nitro3ResponseHooks
     hooks.hook('response', (response, event) => {
-      check({ event, path: getRequestURL(event).pathname, status: response.status, contentType: response.headers.get('content-type') || '' })
+      const path = getRequestURL(event).pathname
+      const status = response.status
+      const contentType = response.headers.get('content-type') || ''
+      check({ event, path, status, contentType })
+      if (status >= 200 && status < 300 && contentType.toLowerCase().includes('text/html')) {
+        monitor({
+          path,
+          status,
+          contentType,
+          cacheControl: response.headers.get('cache-control') || undefined,
+          setCookie: readHeadersSetCookie(response.headers),
+          readHtml: () => {
+            if (response.bodyUsed || !response.body || response.body.locked)
+              return Promise.resolve(undefined)
+            try {
+              return response.clone().text()
+            }
+            catch {
+              // A locked or uncloneable response stream cannot be inspected without disrupting the response.
+              return Promise.resolve(undefined)
+            }
+          },
+        })
+      }
     })
   }
   else {
     nitroApp.hooks.hook('render:response', (response, { event }) => {
       const headers = response.headers
-      const contentType = headers
-        ? headers instanceof Headers ? headers.get('content-type') : headers['content-type']
-        : getResponseHeader(event, 'content-type')
-      check({ event, path: getRequestURL(event).pathname, status: response.statusCode || 200, contentType: typeof contentType === 'string' ? contentType : '' })
+      const path = getRequestURL(event).pathname
+      const status = response.statusCode || 200
+      const rawContentType = headers
+        ? headers instanceof Headers ? headers.get('content-type') : readRecordHeader(headers, 'content-type')
+        : readEventResponseHeader(event, 'content-type')
+      const contentType = typeof rawContentType === 'string' ? rawContentType : ''
+      check({ event, path, status, contentType })
+      if (status >= 200 && status < 300 && contentType.toLowerCase().includes('text/html')) {
+        monitor({
+          path,
+          status,
+          contentType,
+          cacheControl: readNitro2CacheControl(headers, event),
+          setCookie: readNitro2SetCookie(headers, event),
+          html: typeof response.body === 'string' ? response.body : undefined,
+        })
+      }
     })
   }
 })

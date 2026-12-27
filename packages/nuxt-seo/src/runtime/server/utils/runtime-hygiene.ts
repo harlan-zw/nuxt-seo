@@ -1,0 +1,318 @@
+export const SOFT_404_PROBE_SEGMENT = '/__nuxt-seo-404-probe__'
+export const PAYLOAD_SIZE_LIMIT_BYTES = 100 * 1024
+
+const S_MAXAGE_RE = /^s-maxage\s*=\s*(\d+)$/
+const SET_COOKIE_SPLIT_RE = /,(?=\s*[^;=,\s]+\s*=)/
+const SCRIPT_NUXT_DATA_OPEN_RE = /<script\b[^>]*\sid=(?:"__NUXT_DATA__"|'__NUXT_DATA__')[^>]*>/i
+const SCRIPT_CLOSE_RE = /<\/script\b/i
+const META_TAG_RE = /<meta\b[^>]*>/gi
+const META_NAME_RE = /(?:^|\s)name\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/i
+const META_CONTENT_RE = /(?:^|\s)content\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/i
+const ROBOTS_BOT_PREFIX_RE = /^[^:]+:/
+const WHITESPACE_OR_COMMA_RE = /[\s,]+/
+
+const textEncoder = new TextEncoder()
+
+export interface AnonymousSetCookieInput {
+  path: string
+  status: number
+  contentType: string
+  cacheControl?: string
+  setCookie?: string | string[]
+}
+
+export interface AnonymousSetCookieFinding {
+  _tag: 'AnonymousSetCookie'
+  path: string
+  cookieNames: string[]
+  message: string
+}
+
+export interface PayloadTooHeavyInput {
+  path: string
+  status: number
+  contentType: string
+  html: string
+  limitBytes?: number
+}
+
+export interface PayloadTooHeavyFinding {
+  _tag: 'PayloadTooHeavy'
+  path: string
+  bytes: number
+  limitBytes: number
+  message: string
+}
+
+export interface Soft404ResponseInput {
+  path: string
+  status: number
+  xRobotsTag?: string | null
+  html?: string
+}
+
+export interface SiteSoft404Finding {
+  _tag: 'SiteSoft404'
+  path: string
+  status: number
+  message: string
+}
+
+export interface Soft404ProbeResponse {
+  status: number
+  headers: Pick<Headers, 'get'>
+  text: () => Promise<string>
+}
+
+export interface RuntimeHygieneResponse {
+  path: string
+  status: number
+  contentType: string
+  cacheControl?: string
+  setCookie?: string | string[]
+  html?: string
+  readHtml?: () => Promise<string | undefined>
+}
+
+function normalizePath(path: string): string {
+  const withoutQuery = path.split('?')[0] || '/'
+  return withoutQuery.length > 1 ? withoutQuery.replace(/\/$/, '') : withoutQuery
+}
+
+function isHtmlSuccessResponse(status: number, contentType: string): boolean {
+  return status >= 200 && status < 300 && contentType.toLowerCase().includes('text/html')
+}
+
+export function getSoft404ProbePath(baseURL: string): string {
+  return `${baseURL.replace(/\/$/, '')}${SOFT_404_PROBE_SEGMENT}`
+}
+
+function isPubliclyCacheable(cacheControl: string | undefined): boolean {
+  if (!cacheControl)
+    return false
+  const directives = cacheControl.split(',').map(part => part.trim().toLowerCase()).filter(Boolean)
+  if (directives.some(directive => directive === 'private' || directive === 'no-store' || (S_MAXAGE_RE.exec(directive)?.[1] === '0')))
+    return false
+  return directives.some((directive) => {
+    if (directive === 'public')
+      return true
+    const match = S_MAXAGE_RE.exec(directive)
+    return match !== null && Number(match[1]) > 0
+  })
+}
+
+function extractSetCookieNames(setCookie: string | string[] | undefined): string[] {
+  if (!setCookie)
+    return []
+  const rawEntries = (Array.isArray(setCookie) ? setCookie : [setCookie])
+    .flatMap(entry => entry.split(SET_COOKIE_SPLIT_RE))
+  const names: string[] = []
+  const seen = new Set<string>()
+  for (const entry of rawEntries) {
+    const equalsIndex = entry.indexOf('=')
+    if (equalsIndex <= 0)
+      continue
+    const name = entry.slice(0, equalsIndex).trim()
+    if (!name || name.includes(';') || /\s/.test(name) || seen.has(name))
+      continue
+    seen.add(name)
+    names.push(name)
+  }
+  return names
+}
+
+/** Detect publicly cacheable 2xx HTML responses that also send Set-Cookie headers. */
+export function checkAnonymousSetCookie(input: AnonymousSetCookieInput): AnonymousSetCookieFinding | undefined {
+  if (!isHtmlSuccessResponse(input.status, input.contentType))
+    return undefined
+  if (!isPubliclyCacheable(input.cacheControl))
+    return undefined
+  const cookieNames = extractSetCookieNames(input.setCookie)
+  if (!cookieNames.length)
+    return undefined
+  const path = normalizePath(input.path)
+  return {
+    _tag: 'AnonymousSetCookie',
+    path,
+    cookieNames,
+    message: `Publicly cacheable HTML for "${path}" sends Set-Cookie (${cookieNames.join(', ')}). Remove Set-Cookie or set Cache-Control: private so CDNs can cache it.`,
+  }
+}
+
+function measureNuxtDataPayloadBytes(html: string): number | undefined {
+  const openMatch = SCRIPT_NUXT_DATA_OPEN_RE.exec(html)
+  if (!openMatch)
+    return undefined
+  const contentStart = openMatch.index + openMatch[0].length
+  const closeMatch = SCRIPT_CLOSE_RE.exec(html.slice(contentStart))
+  if (!closeMatch)
+    return undefined
+  const content = html.slice(contentStart, contentStart + closeMatch.index)
+  return textEncoder.encode(content).byteLength
+}
+
+/** Detect 2xx HTML responses whose serialized __NUXT_DATA__ payload exceeds the byte limit. */
+export function checkPayloadTooHeavy(input: PayloadTooHeavyInput): PayloadTooHeavyFinding | undefined {
+  if (!isHtmlSuccessResponse(input.status, input.contentType))
+    return undefined
+  const limitBytes = input.limitBytes ?? PAYLOAD_SIZE_LIMIT_BYTES
+  const bytes = measureNuxtDataPayloadBytes(input.html)
+  if (bytes === undefined || bytes <= limitBytes)
+    return undefined
+  const path = normalizePath(input.path)
+  const kb = Math.ceil(bytes / 1024)
+  const limitKb = Math.round(limitBytes / 1024)
+  return {
+    _tag: 'PayloadTooHeavy',
+    path,
+    bytes,
+    limitBytes,
+    message: `__NUXT_DATA__ payload for "${path}" is ${kb} KB (limit: ${limitKb} KB). Reduce serialized useAsyncData or useFetch data to keep HTML fast.`,
+  }
+}
+
+function hasNoindexDirective(value: string): boolean {
+  return value.toLowerCase().split(WHITESPACE_OR_COMMA_RE).some(token => token === 'noindex' || token === 'none')
+}
+
+function hasNoindexRobotsHeader(xRobotsTag: string | null | undefined): boolean {
+  if (!xRobotsTag)
+    return false
+  return xRobotsTag.split(',').some(rule => hasNoindexDirective(rule.replace(ROBOTS_BOT_PREFIX_RE, '')))
+}
+
+function hasNoindexRobotsMeta(html: string): boolean {
+  META_TAG_RE.lastIndex = 0
+  let match = META_TAG_RE.exec(html)
+  while (match) {
+    const tag = match[0]
+    const nameMatch = META_NAME_RE.exec(tag)
+    const name = (nameMatch?.[1] ?? nameMatch?.[2] ?? nameMatch?.[3] ?? '').trim().toLowerCase()
+    if (name === 'robots') {
+      const contentMatch = META_CONTENT_RE.exec(tag)
+      const content = contentMatch?.[1] ?? contentMatch?.[2] ?? contentMatch?.[3] ?? ''
+      if (hasNoindexDirective(content))
+        return true
+    }
+    match = META_TAG_RE.exec(html)
+  }
+  return false
+}
+
+/** Detect unknown URL responses that return HTTP 2xx without a noindex directive. */
+export function checkSoft404Response(input: Soft404ResponseInput): SiteSoft404Finding | undefined {
+  if (input.status < 200 || input.status >= 300)
+    return undefined
+  if (hasNoindexRobotsHeader(input.xRobotsTag))
+    return undefined
+  if (input.html && hasNoindexRobotsMeta(input.html))
+    return undefined
+  return {
+    _tag: 'SiteSoft404',
+    path: input.path,
+    status: input.status,
+    message: `Unknown URL "${input.path}" returned HTTP ${input.status} without a noindex directive (soft 404). Return HTTP 404 or add X-Robots-Tag / <meta name="robots" content="noindex"> for missing pages.`,
+  }
+}
+
+/** Probe a synthetic nonexistent path once to detect site-wide soft 404 responses. */
+export async function probeSiteSoft404(options: {
+  baseURL: string
+  fetch: (path: string, signal: AbortSignal) => Promise<Soft404ProbeResponse>
+  timeout?: number
+}): Promise<SiteSoft404Finding | undefined> {
+  const path = getSoft404ProbePath(options.baseURL)
+  const controller = new AbortController()
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timeout = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => {
+      controller.abort()
+      reject(new Error('Soft 404 probe timed out'))
+    }, options.timeout ?? 3000)
+  })
+  const run = async (): Promise<SiteSoft404Finding | undefined> => {
+    const response = await options.fetch(path, controller.signal)
+    if (!response || typeof response.status !== 'number' || response.status < 200 || response.status >= 300)
+      return undefined
+    const xRobotsTag = response.headers?.get('x-robots-tag')
+    if (hasNoindexRobotsHeader(xRobotsTag))
+      return undefined
+    const html = await response.text()
+    return checkSoft404Response({ path, status: response.status, xRobotsTag, html })
+  }
+  return Promise.race([Promise.resolve().then(run), timeout])
+    .catch(() => {
+      // Probe failures and timeouts are ignorable in dev so the app is never disrupted.
+      return undefined
+    })
+    .finally(() => clearTimeout(timer))
+}
+
+/** Observe 2xx HTML responses in dev and emit each hygiene warning at most once per path. */
+export function createRuntimeHygieneMonitor(options: {
+  baseURL: string
+  warn: (message: string) => void
+  payloadLimitBytes?: number
+}): (response: RuntimeHygieneResponse) => void {
+  const probePath = normalizePath(getSoft404ProbePath(options.baseURL))
+  const warnedCookiePaths = new Set<string>()
+  const warnedPayloadPaths = new Set<string>()
+  const pendingPayloadPaths = new Set<string>()
+
+  return (response) => {
+    if (!isHtmlSuccessResponse(response.status, response.contentType))
+      return
+    const path = normalizePath(response.path)
+    if (path === probePath)
+      return
+
+    if (!warnedCookiePaths.has(path)) {
+      const cookieFinding = checkAnonymousSetCookie(response)
+      if (cookieFinding) {
+        warnedCookiePaths.add(path)
+        options.warn(cookieFinding.message)
+      }
+    }
+
+    if (!warnedPayloadPaths.has(path)) {
+      if (typeof response.html === 'string') {
+        const payloadFinding = checkPayloadTooHeavy({
+          path: response.path,
+          status: response.status,
+          contentType: response.contentType,
+          html: response.html,
+          limitBytes: options.payloadLimitBytes,
+        })
+        if (payloadFinding) {
+          warnedPayloadPaths.add(path)
+          options.warn(payloadFinding.message)
+        }
+      }
+      else if (response.readHtml && !pendingPayloadPaths.has(path)) {
+        pendingPayloadPaths.add(path)
+        void response.readHtml()
+          .then((html) => {
+            if (typeof html !== 'string' || warnedPayloadPaths.has(path))
+              return
+            const payloadFinding = checkPayloadTooHeavy({
+              path: response.path,
+              status: response.status,
+              contentType: response.contentType,
+              html,
+              limitBytes: options.payloadLimitBytes,
+            })
+            if (payloadFinding) {
+              warnedPayloadPaths.add(path)
+              options.warn(payloadFinding.message)
+            }
+          })
+          .catch(() => {
+            // Body read failures on cloned dev responses are ignorable so page responses stay unaffected.
+          })
+          .finally(() => {
+            pendingPayloadPaths.delete(path)
+          })
+      }
+    }
+  }
+}

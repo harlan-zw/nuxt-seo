@@ -9,7 +9,7 @@ const OPTION_PATHS: Partial<Record<NuxtSEOModule['slug'], string[]>> = {
   'skew-protection': ['enabled'],
   'sitemap': ['enabled', 'zeroRuntime', 'zeroPrerender', 'minify', 'experimentalStreaming'],
   'og-image': ['enabled', 'zeroRuntime', 'buildCache'],
-  'seo-utils': ['enabled'],
+  'seo-utils': ['enabled', 'redirectToCanonicalSiteUrl'],
   'ai-ready': ['enabled', 'contentNegotiation', 'llmsTxt.markdownLinks', 'runtimeSync', 'cron', 'database.type'],
   'link-checker': ['enabled', 'showLiveInspections', 'runOnBuild', 'failOnError'],
 }
@@ -148,6 +148,10 @@ export function evaluateSetupTips(slug: NuxtSEOModule['slug'], input: SetupCheck
       add('showLiveInspections', 'live-inspections', 'Inspect links while browsing', 'Nuxt DevTools is enabled in your app.', 'Consider linkChecker: { showLiveInspections: true }.', 'Live inspections show link results while browsing. They add development checks and overlays.', 'link-checker/guides/live-inspections')
     if (context.ssr && (context.isPrerendered === true || context.hasPrerenderedRoutes === true) && options.runOnBuild === true && options.failOnError === false)
       add('failOnError', 'fail-on-link-errors', 'Stop builds on broken prerendered links', 'Your app scans prerendered pages during builds.', 'Consider linkChecker: { failOnError: true }.', 'Scanned link errors then stop builds. Existing link errors can block deployment.', 'link-checker/guides/build-scans')
+  }
+  if (slug === 'seo-utils') {
+    if (runtimeApp && options.redirectToCanonicalSiteUrl === false)
+      add('redirectToCanonicalSiteUrl', 'redirect-to-canonical-site-url', 'Redirect alternate hosts to your canonical site URL', 'Your server app does not redirect alternate hosts to site.url.', 'Consider seo: { redirectToCanonicalSiteUrl: true } or configure host-level 301 redirects.', 'This redirects www, apex, and HTTP hosts to site.url in production so search engines index one host.', 'seo-utils/guides/canonical-url#redirect-to-canonical')
   }
   if (slug === 'ai-ready') {
     if (runtimeApp && options.contentNegotiation === false && record(options.llmsTxt)?.markdownLinks !== true)
