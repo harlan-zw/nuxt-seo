@@ -519,7 +519,7 @@ describe('dev runtime hygiene checks in setup plugin', () => {
     setupPlugin({ hooks: { hook: (name: string, callback: (...args: any[]) => unknown) => hooks.set(name, callback) } } as never)
     hooks.get('render:response')!({ statusCode: 200, headers: { 'content-type': 'text/html' }, body: '<html></html>' }, { event: { path: '/app/', context: {} } })
     await vi.waitFor(() => expect(runtime.warn).toHaveBeenCalledWith(expect.stringContaining('soft 404')))
-    expect(runtime.fetchRaw).toHaveBeenCalledWith(expect.anything(), '/app/nuxt-seo-404-probe?mockProductionEnv=true', expect.objectContaining({ redirect: 'manual' }))
+    expect(runtime.fetchRaw).toHaveBeenCalledWith(expect.anything(), expect.stringMatching(/^\/app\/nuxt-seo-404-probe-[\w-]+\?mockProductionEnv=true$/), expect.objectContaining({ redirect: 'manual' }))
 
     // SPA mode (ssr: false) skips the soft-404 probe.
     vi.clearAllMocks()

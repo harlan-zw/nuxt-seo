@@ -8,6 +8,7 @@ import { defineNitroPlugin, fetchRawWithEvent, fetchWithEvent } from '#nuxtseo/n
 import { getSiteConfig } from '#site-config/server'
 import {
   createRuntimeHygieneMonitor,
+  createSoft404ProbePath,
   measureNuxtDataPayloadFromStream,
   PAYLOAD_SIZE_LIMIT_BYTES,
   probeSiteSoft404,
@@ -89,8 +90,9 @@ function isWithinPayloadLimit(headers: Headers): boolean {
 
 export default defineNitroPlugin((nitroApp) => {
   const logger = createModuleLogger('Nuxt SEO')
+  const soft404ProbePath = createSoft404ProbePath(setup.baseURL)
   const monitor = createRuntimeHygieneMonitor({
-    baseURL: setup.baseURL,
+    ignorePaths: [soft404ProbePath],
     warn: message => logger.warn(message),
   })
   const check = createHomepageSetupCheck(setup.baseURL, async ({ event }: HomepageResponse & { event: SetupEvent }) => {
@@ -115,6 +117,7 @@ export default defineNitroPlugin((nitroApp) => {
         ? undefined
         : probeSiteSoft404({
             baseURL: setup.baseURL,
+            probePath: soft404ProbePath,
             fetch: (path, signal) => fetchRawWithEvent(event, path, { signal, redirect: 'manual' }),
           }),
     ])

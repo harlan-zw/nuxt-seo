@@ -1,4 +1,4 @@
-export const SOFT_404_PROBE_SEGMENT = '/nuxt-seo-404-probe'
+export const SOFT_404_PROBE_PREFIX = '/nuxt-seo-404-probe-'
 export const PAYLOAD_SIZE_LIMIT_BYTES = 100 * 1024
 export const MAX_PAYLOAD_INSPECT_BYTES = 2 * 1024 * 1024
 
@@ -10,7 +10,7 @@ const META_TAG_RE = /<meta\b[^>]*>/gi
 const META_NAME_RE = /(?:^|\s)name\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/i
 const META_CONTENT_RE = /(?:^|\s)content\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/i
 const META_PRODUCTION_CONTENT_RE = /(?:^|\s)data-production-content\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/i
-const ROBOTS_SCOPED_RULE_RE = /^([\w-]+)\s*:\s*(\S.*)$/
+const ROBOTS_SCOPED_RULE_RE = /^([\w-]+)\s*:\s*\S/
 const ROBOTS_PARAMETER_DIRECTIVE_RE = /^(?:max-snippet|max-image-preview|max-video-preview|unavailable_after)$/i
 const WHITESPACE_OR_COMMA_RE = /[\s,]+/
 
@@ -52,7 +52,6 @@ export interface Soft404ResponseInput {
   status: number
   xRobotsTag?: string | null
   xRobotsProduction?: string | null
-  productionPreview?: boolean
   html?: string
 }
 
@@ -88,16 +87,21 @@ function isHtmlSuccessResponse(status: number, contentType: string): boolean {
   return status >= 200 && status < 300 && contentType.toLowerCase().includes('text/html')
 }
 
-export function getSoft404ProbePath(baseURL: string): string {
-  return `${baseURL.replace(/\/$/, '')}${SOFT_404_PROBE_SEGMENT}`
+export function createSoft404ProbePath(baseURL: string, token: string = globalThis.crypto.randomUUID()): string {
+  return `${baseURL.replace(/\/$/, '')}${SOFT_404_PROBE_PREFIX}${token}`
 }
 
 function isPubliclyCacheable(cacheControl: string | undefined): boolean {
   if (!cacheControl)
     return false
   const directives = cacheControl.split(',').map(part => part.trim().toLowerCase()).filter(Boolean)
-  if (directives.some(directive => directive === 'private' || directive === 'no-store' || (S_MAXAGE_RE.exec(directive)?.[1] === '0')))
-    return false
+  for (const directive of directives) {
+    if (directive === 'private' || directive === 'no-store')
+      return false
+    const sMaxAge = S_MAXAGE_RE.exec(directive)
+    if (sMaxAge && Number(sMaxAge[1]) === 0)
+      return false
+  }
   return directives.some((directive) => {
     if (directive === 'public')
       return true
@@ -141,7 +145,7 @@ export function checkAnonymousSetCookie(input: AnonymousSetCookieInput): Anonymo
     _tag: 'AnonymousSetCookie',
     path,
     cookieNames,
-    message: `Publicly cacheable HTML for "${path}" sends Set-Cookie (${cookieNames.join(', ')}). Remove Set-Cookie or set Cache-Control: private so CDNs can cache it.`,
+    message: `Publicly cacheable HTML for "${path}" sends Set-Cookie (${cookieNames.join(', ')}). Remove Set-Cookie to allow CDN caching, or set Cache-Control: private if the response is user-specific.`,
   }
 }
 
@@ -269,9 +273,8 @@ function hasNoindexRobotsHeader(xRobotsTag: string | null | undefined): boolean 
       const prefix = scopedMatch[1]!
       if (ROBOTS_PARAMETER_DIRECTIVE_RE.test(prefix))
         continue
-      crawlerScoped = prefix.toLowerCase() !== 'all'
-      if (!crawlerScoped && hasNoindexDirective(scopedMatch[2]!))
-        return true
+      // Any user-agent prefix scopes the rule to that crawler rather than blocking all crawlers globally.
+      crawlerScoped = true
       continue
     }
     if (!crawlerScoped && hasNoindexDirective(trimmed))
@@ -284,12 +287,36 @@ function stripHtmlComments(html: string): string {
   let result = ''
   let cursor = 0
   while (cursor < html.length) {
-    const start = html.indexOf('<!--', cursor)
+    const commentStart = html.indexOf('<!--', cursor)
+    const cdataStart = html.indexOf('<![', cursor)
+    let start = -1
+    let isCdata = false
+    if (commentStart !== -1 && (cdataStart === -1 || commentStart < cdataStart)) {
+      start = commentStart
+    }
+    else if (cdataStart !== -1) {
+      start = cdataStart
+      isCdata = true
+    }
     if (start === -1) {
       result += html.slice(cursor)
       break
     }
     result += html.slice(cursor, start)
+    if (isCdata) {
+      const cdataEnd = html.indexOf(']]>', start + 3)
+      const tagEnd = html.indexOf('>', start + 3)
+      if (cdataEnd !== -1 && (tagEnd === -1 || cdataEnd <= tagEnd + 2)) {
+        cursor = cdataEnd + 3
+      }
+      else if (tagEnd !== -1) {
+        cursor = tagEnd + 1
+      }
+      else {
+        break
+      }
+      continue
+    }
     const end = html.indexOf('-->', start + 4)
     if (end === -1)
       break
@@ -323,12 +350,9 @@ function hasNoindexRobotsMeta(html: string): boolean {
 export function checkSoft404Response(input: Soft404ResponseInput): SiteSoft404Finding | undefined {
   if (input.status < 200 || input.status >= 300)
     return undefined
-  // Under ?mockProductionEnv=true, X-Robots-Tag already bypasses dev defaults while honoring
-  // wildcard Disallow: /, route rules, page meta, and useRobotsRule(). Otherwise prefer
-  // X-Robots-Production when present so dev-only Site Config defaults do not mask soft 404s.
-  const effectiveHeader = !input.productionPreview && input.xRobotsProduction
-    ? input.xRobotsProduction
-    : input.xRobotsTag
+  // Prefer X-Robots-Production when present so dev-only default X-Robots-Tag: noindex never masks soft 404s.
+  // Page-level noindex (useRobotsRule / useSeoMeta) is also emitted as an active <meta name="robots"> tag.
+  const effectiveHeader = input.xRobotsProduction || input.xRobotsTag
   if (hasNoindexRobotsHeader(effectiveHeader))
     return undefined
   if (input.html && hasNoindexRobotsMeta(input.html))
@@ -344,10 +368,11 @@ export function checkSoft404Response(input: Soft404ResponseInput): SiteSoft404Fi
 /** Probe a synthetic nonexistent path once to detect site-wide soft 404 responses. */
 export async function probeSiteSoft404(options: {
   baseURL: string
+  probePath?: string
   fetch: (path: string, signal: AbortSignal) => Promise<Soft404ProbeResponse>
   timeout?: number
 }): Promise<SiteSoft404Finding | undefined> {
-  const path = getSoft404ProbePath(options.baseURL)
+  const path = options.probePath || createSoft404ProbePath(options.baseURL)
   const probeUrl = `${path}?mockProductionEnv=true`
   const controller = new AbortController()
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -363,10 +388,10 @@ export async function probeSiteSoft404(options: {
       return undefined
     const xRobotsTag = response.headers?.get('x-robots-tag')
     const xRobotsProduction = response.headers?.get('x-robots-production')
-    if (hasNoindexRobotsHeader(xRobotsTag))
+    if (hasNoindexRobotsHeader(xRobotsProduction || xRobotsTag))
       return undefined
     const html = await response.text()
-    return checkSoft404Response({ path, status: response.status, xRobotsTag, xRobotsProduction, productionPreview: true, html })
+    return checkSoft404Response({ path, status: response.status, xRobotsTag, xRobotsProduction, html })
   }
   return Promise.race([Promise.resolve().then(run), timeout])
     .catch(() => {
@@ -378,11 +403,11 @@ export async function probeSiteSoft404(options: {
 
 /** Observe 2xx HTML responses in dev and emit each hygiene warning at most once per path. */
 export function createRuntimeHygieneMonitor(options: {
-  baseURL: string
+  ignorePaths?: string[]
   warn: (message: string) => void
   payloadLimitBytes?: number
 }): (response: RuntimeHygieneResponse) => void {
-  const probePath = normalizePath(getSoft404ProbePath(options.baseURL))
+  const ignoredPaths = new Set((options.ignorePaths || []).map(normalizePath))
   const limitBytes = options.payloadLimitBytes ?? PAYLOAD_SIZE_LIMIT_BYTES
   const warnedCookiePaths = new Set<string>()
   const warnedPayloadPaths = new Set<string>()
@@ -392,7 +417,7 @@ export function createRuntimeHygieneMonitor(options: {
     if (!isHtmlSuccessResponse(response.status, response.contentType))
       return
     const path = normalizePath(response.path)
-    if (path === probePath)
+    if (ignoredPaths.has(path))
       return
 
     if (!warnedCookiePaths.has(path)) {
