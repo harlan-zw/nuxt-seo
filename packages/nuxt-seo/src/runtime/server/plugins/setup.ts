@@ -6,7 +6,12 @@ import setup from '#nuxt-seo/setup.mjs'
 import { getRequestURL, getResponseHeader } from '#nuxtseo/h3'
 import { defineNitroPlugin, fetchRawWithEvent, fetchWithEvent } from '#nuxtseo/nitro'
 import { getSiteConfig } from '#site-config/server'
-import { createRuntimeHygieneMonitor, probeSiteSoft404 } from '../utils/runtime-hygiene'
+import {
+  createRuntimeHygieneMonitor,
+  measureNuxtDataPayloadFromStream,
+  PAYLOAD_SIZE_LIMIT_BYTES,
+  probeSiteSoft404,
+} from '../utils/runtime-hygiene'
 import { collectSetupDebugData, createHomepageSetupCheck, reportSetupChecklist } from '../utils/setup'
 import { claimSetupReport } from '../utils/setup-report'
 
@@ -74,6 +79,14 @@ function readNitro2SetCookie(headers: Headers | Record<string, unknown> | undefi
   return combined.length ? combined : undefined
 }
 
+function isWithinPayloadLimit(headers: Headers): boolean {
+  const raw = headers.get('content-length')
+  if (!raw)
+    return false
+  const length = Number(raw)
+  return Number.isFinite(length) && length >= 0 && length <= PAYLOAD_SIZE_LIMIT_BYTES
+}
+
 export default defineNitroPlugin((nitroApp) => {
   const logger = createModuleLogger('Nuxt SEO')
   const monitor = createRuntimeHygieneMonitor({
@@ -84,6 +97,9 @@ export default defineNitroPlugin((nitroApp) => {
     const installedModuleSlugs = new Set<NuxtSEOModule['slug']>(setup.installedModuleSlugs)
     const disabledModuleSlugs = new Set<NuxtSEOModule['slug']>(setup.disabledModuleSlugs)
     const siteConfig = { ...getSiteConfig(event, { debug: true }) }
+    const skipSoft404Probe = setup.context?.ssr === false
+      || siteConfig.indexable === false
+      || String(siteConfig.indexable) === 'false'
     const [debugData, soft404] = await Promise.all([
       collectSetupDebugData({
         installedModuleSlugs,
@@ -91,7 +107,7 @@ export default defineNitroPlugin((nitroApp) => {
         baseURL: setup.baseURL,
         fetch: (path, signal) => fetchWithEvent(event, path, { signal }),
       }),
-      setup.context?.ssr === false
+      skipSoft404Probe
         ? undefined
         : probeSiteSoft404({
             baseURL: setup.baseURL,
@@ -130,17 +146,20 @@ export default defineNitroPlugin((nitroApp) => {
           contentType,
           cacheControl: response.headers.get('cache-control') || undefined,
           setCookie: readHeadersSetCookie(response.headers),
-          readHtml: () => {
-            if (response.bodyUsed || !response.body || response.body.locked)
-              return Promise.resolve(undefined)
-            try {
-              return response.clone().text()
-            }
-            catch {
-              // A locked or uncloneable response stream cannot be inspected without disrupting the response.
-              return Promise.resolve(undefined)
-            }
-          },
+          readPayloadBytes: isWithinPayloadLimit(response.headers)
+            ? undefined
+            : () => {
+                if (response.bodyUsed || !response.body || response.body.locked)
+                  return Promise.resolve(undefined)
+                try {
+                  const clone = response.clone()
+                  return clone.body ? measureNuxtDataPayloadFromStream(clone.body) : Promise.resolve(undefined)
+                }
+                catch {
+                  // A locked or uncloneable response stream cannot be inspected without disrupting the response.
+                  return Promise.resolve(undefined)
+                }
+              },
         })
       }
     })

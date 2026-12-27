@@ -9,6 +9,7 @@ const adapters = vi.hoisted(() => ({ plugin: vi.fn(), template: vi.fn(), handler
 const automation = vi.hoisted(() => ({ agent: false, ci: false }))
 const runtime = vi.hoisted(() => ({
   setup: { nitroBuilder: 'nitro-v2', baseURL: '/', homepagePaths: ['/'], installedModuleSlugs: [], disabledModuleSlugs: [], stateDirectory: '/state', context: { ssr: true } as Record<string, unknown> },
+  siteConfig: { url: 'https://example.com', name: 'Example' } as Record<string, unknown>,
   report: vi.fn(),
   fetchRaw: vi.fn(),
   warn: vi.fn(),
@@ -24,7 +25,7 @@ vi.mock('#nuxtseo/h3', () => ({
   getResponseHeader: (event: { node: { res: { getHeader: (name: string) => string | string[] | undefined } } }, name: string) => event.node.res.getHeader(name),
 }))
 vi.mock('#nuxtseo/nitro', () => ({ defineNitroPlugin: (plugin: unknown) => plugin, fetchWithEvent: vi.fn(), fetchRawWithEvent: runtime.fetchRaw }))
-vi.mock('#site-config/server', () => ({ getSiteConfig: () => ({ url: 'https://example.com', name: 'Example' }) }))
+vi.mock('#site-config/server', () => ({ getSiteConfig: () => runtime.siteConfig }))
 vi.mock('../../src/runtime/server/utils/setup-report', () => ({ claimSetupReport: async () => ({ _tag: 'Allowed' }) }))
 vi.mock('../../src/runtime/server/utils/setup', async importOriginal => ({
   ...await importOriginal<typeof import('../../src/runtime/server/utils/setup')>(),
@@ -60,6 +61,7 @@ afterEach(() => {
   runtime.setup.baseURL = '/'
   runtime.setup.homepagePaths = ['/']
   runtime.setup.context = { ssr: true }
+  runtime.siteConfig = { url: 'https://example.com', name: 'Example' }
 })
 
 it.each(['nitro-v2', 'nitro-v3'])('checks only successful homepage responses through %s lifecycle', async (builder) => {
@@ -491,18 +493,31 @@ describe('dev runtime hygiene checks in setup plugin', () => {
     expect(messages.some(m => m.includes('__NUXT_DATA__') && m.includes('101 KB'))).toBe(true)
   })
 
-  it('probes for site soft-404 once on homepage in SSR mode and skips in SPA mode', async () => {
+  it('skips cloning small Nitro 3 responses when Content-Length is within the payload limit', () => {
+    runtime.setup.nitroBuilder = 'nitro-v3'
+    const hooks = new Map<string, (...args: any[]) => unknown>()
+    setupPlugin({ hooks: { hook: (name: string, callback: (...args: any[]) => unknown) => hooks.set(name, callback) } } as never)
+    const response = new Response('<html><body>Small</body></html>', {
+      status: 200,
+      headers: { 'content-type': 'text/html', 'content-length': '31' },
+    })
+    const cloneSpy = vi.spyOn(response, 'clone')
+    hooks.get('response')!(response, { path: '/small', context: {} })
+    expect(cloneSpy).not.toHaveBeenCalled()
+  })
+
+  it('probes for site soft-404 with mockProductionEnv=true once on homepage in SSR mode and skips SPA or non-indexable sites', async () => {
     runtime.setup.baseURL = '/app/'
     runtime.setup.homepagePaths = ['/app/']
     runtime.fetchRaw.mockResolvedValue(new Response('<html><body>Soft 404</body></html>', {
       status: 200,
-      headers: { 'content-type': 'text/html' },
+      headers: { 'content-type': 'text/html', 'x-robots-tag': 'index, follow' },
     }))
     const hooks = new Map<string, (...args: any[]) => unknown>()
     setupPlugin({ hooks: { hook: (name: string, callback: (...args: any[]) => unknown) => hooks.set(name, callback) } } as never)
     hooks.get('render:response')!({ statusCode: 200, headers: { 'content-type': 'text/html' }, body: '<html></html>' }, { event: { path: '/app/', context: {} } })
     await vi.waitFor(() => expect(runtime.warn).toHaveBeenCalledWith(expect.stringContaining('soft 404')))
-    expect(runtime.fetchRaw).toHaveBeenCalledWith(expect.anything(), '/app/__nuxt-seo-404-probe__', expect.objectContaining({ redirect: 'manual' }))
+    expect(runtime.fetchRaw).toHaveBeenCalledWith(expect.anything(), '/app/nuxt-seo-404-probe?mockProductionEnv=true', expect.objectContaining({ redirect: 'manual' }))
 
     // SPA mode (ssr: false) skips the soft-404 probe.
     vi.clearAllMocks()
@@ -510,6 +525,16 @@ describe('dev runtime hygiene checks in setup plugin', () => {
     const spaHooks = new Map<string, (...args: any[]) => unknown>()
     setupPlugin({ hooks: { hook: (name: string, callback: (...args: any[]) => unknown) => spaHooks.set(name, callback) } } as never)
     spaHooks.get('render:response')!({ statusCode: 200, headers: { 'content-type': 'text/html' }, body: '<html></html>' }, { event: { path: '/app/', context: {} } })
+    await vi.waitFor(() => expect(runtime.report).toHaveBeenCalledOnce())
+    expect(runtime.fetchRaw).not.toHaveBeenCalled()
+
+    // Explicitly non-indexable site (site.indexable === false) skips the soft-404 probe.
+    vi.clearAllMocks()
+    runtime.setup.context = { ssr: true }
+    runtime.siteConfig = { url: 'https://example.com', name: 'Example', indexable: false }
+    const privateHooks = new Map<string, (...args: any[]) => unknown>()
+    setupPlugin({ hooks: { hook: (name: string, callback: (...args: any[]) => unknown) => privateHooks.set(name, callback) } } as never)
+    privateHooks.get('render:response')!({ statusCode: 200, headers: { 'content-type': 'text/html' }, body: '<html></html>' }, { event: { path: '/app/', context: {} } })
     await vi.waitFor(() => expect(runtime.report).toHaveBeenCalledOnce())
     expect(runtime.fetchRaw).not.toHaveBeenCalled()
   })

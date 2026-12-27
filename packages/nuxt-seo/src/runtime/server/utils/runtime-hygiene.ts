@@ -1,13 +1,15 @@
-export const SOFT_404_PROBE_SEGMENT = '/__nuxt-seo-404-probe__'
+export const SOFT_404_PROBE_SEGMENT = '/nuxt-seo-404-probe'
 export const PAYLOAD_SIZE_LIMIT_BYTES = 100 * 1024
+export const MAX_PAYLOAD_INSPECT_BYTES = 2 * 1024 * 1024
 
 const S_MAXAGE_RE = /^s-maxage\s*=\s*(\d+)$/
-const SET_COOKIE_SPLIT_RE = /,(?=\s*[^;=,\s]+\s*=)/
+const COOKIE_NAME_RE = /^[!#$%&'*+\-.^`|~\w]+$/
 const SCRIPT_NUXT_DATA_OPEN_RE = /<script\b[^>]*\sid=(?:"__NUXT_DATA__"|'__NUXT_DATA__')[^>]*>/i
 const SCRIPT_CLOSE_RE = /<\/script\b/i
 const META_TAG_RE = /<meta\b[^>]*>/gi
 const META_NAME_RE = /(?:^|\s)name\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/i
 const META_CONTENT_RE = /(?:^|\s)content\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/i
+const META_PRODUCTION_CONTENT_RE = /(?:^|\s)data-production-content\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/i
 const ROBOTS_BOT_PREFIX_RE = /^[^:]+:/
 const WHITESPACE_OR_COMMA_RE = /[\s,]+/
 
@@ -48,6 +50,8 @@ export interface Soft404ResponseInput {
   path: string
   status: number
   xRobotsTag?: string | null
+  xRobotsProduction?: string | null
+  productionPreview?: boolean
   html?: string
 }
 
@@ -71,7 +75,7 @@ export interface RuntimeHygieneResponse {
   cacheControl?: string
   setCookie?: string | string[]
   html?: string
-  readHtml?: () => Promise<string | undefined>
+  readPayloadBytes?: () => Promise<number | undefined>
 }
 
 function normalizePath(path: string): string {
@@ -104,16 +108,17 @@ function isPubliclyCacheable(cacheControl: string | undefined): boolean {
 function extractSetCookieNames(setCookie: string | string[] | undefined): string[] {
   if (!setCookie)
     return []
-  const rawEntries = (Array.isArray(setCookie) ? setCookie : [setCookie])
-    .flatMap(entry => entry.split(SET_COOKIE_SPLIT_RE))
+  // Preserve individual Set-Cookie header boundaries; splitting on commas can misread
+  // cookie values or attributes such as `Path=/reports,region=west` as extra cookie names.
+  const entries = Array.isArray(setCookie) ? setCookie : [setCookie]
   const names: string[] = []
   const seen = new Set<string>()
-  for (const entry of rawEntries) {
+  for (const entry of entries) {
     const equalsIndex = entry.indexOf('=')
     if (equalsIndex <= 0)
       continue
     const name = entry.slice(0, equalsIndex).trim()
-    if (!name || name.includes(';') || /\s/.test(name) || seen.has(name))
+    if (!COOKIE_NAME_RE.test(name) || seen.has(name))
       continue
     seen.add(name)
     names.push(name)
@@ -139,6 +144,21 @@ export function checkAnonymousSetCookie(input: AnonymousSetCookieInput): Anonymo
   }
 }
 
+function createPayloadTooHeavyFinding(path: string, bytes: number, limitBytes: number): PayloadTooHeavyFinding | undefined {
+  if (bytes <= limitBytes)
+    return undefined
+  const normalizedPath = normalizePath(path)
+  const kb = Math.ceil(bytes / 1024)
+  const limitKb = Math.round(limitBytes / 1024)
+  return {
+    _tag: 'PayloadTooHeavy',
+    path: normalizedPath,
+    bytes,
+    limitBytes,
+    message: `__NUXT_DATA__ payload for "${normalizedPath}" is ${kb} KB (limit: ${limitKb} KB). Reduce serialized useAsyncData or useFetch data to keep HTML fast.`,
+  }
+}
+
 function measureNuxtDataPayloadBytes(html: string): number | undefined {
   const openMatch = SCRIPT_NUXT_DATA_OPEN_RE.exec(html)
   if (!openMatch)
@@ -151,24 +171,82 @@ function measureNuxtDataPayloadBytes(html: string): number | undefined {
   return textEncoder.encode(content).byteLength
 }
 
+/** Measure __NUXT_DATA__ bytes from a response stream with a strict inspection cap and early cancel. */
+export async function measureNuxtDataPayloadFromStream(
+  stream: ReadableStream<Uint8Array>,
+  options: { limitBytes?: number, maxInspectBytes?: number } = {},
+): Promise<number | undefined> {
+  const limitBytes = options.limitBytes ?? PAYLOAD_SIZE_LIMIT_BYTES
+  const maxInspectBytes = options.maxInspectBytes ?? MAX_PAYLOAD_INSPECT_BYTES
+  const reader = stream.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  let totalBytes = 0
+  let insidePayload = false
+  try {
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done)
+        break
+      totalBytes += value.byteLength
+      buffer += decoder.decode(value, { stream: true })
+      if (!insidePayload) {
+        const openMatch = SCRIPT_NUXT_DATA_OPEN_RE.exec(buffer)
+        if (openMatch) {
+          buffer = buffer.slice(openMatch.index + openMatch[0].length)
+          insidePayload = true
+        }
+        else if (totalBytes >= maxInspectBytes) {
+          await reader.cancel().catch(() => {
+            // Stream cancellation errors on a cloned dev response are ignorable.
+          })
+          return undefined
+        }
+        else {
+          // Retain only the trailing partial tag so HTML before __NUXT_DATA__ is not buffered.
+          const lastTagStart = buffer.lastIndexOf('<')
+          buffer = lastTagStart >= 0 ? buffer.slice(lastTagStart) : ''
+        }
+      }
+      if (insidePayload) {
+        const closeMatch = SCRIPT_CLOSE_RE.exec(buffer)
+        if (closeMatch) {
+          await reader.cancel().catch(() => {
+            // Stream cancellation errors on a cloned dev response are ignorable.
+          })
+          return textEncoder.encode(buffer.slice(0, closeMatch.index)).byteLength
+        }
+        if (totalBytes >= maxInspectBytes) {
+          await reader.cancel().catch(() => {
+            // Stream cancellation errors on a cloned dev response are ignorable.
+          })
+          const partialBytes = textEncoder.encode(buffer).byteLength
+          return partialBytes > limitBytes ? partialBytes : undefined
+        }
+      }
+    }
+    buffer += decoder.decode()
+    if (!insidePayload)
+      return measureNuxtDataPayloadBytes(buffer)
+    const closeMatch = SCRIPT_CLOSE_RE.exec(buffer)
+    if (!closeMatch)
+      return undefined
+    return textEncoder.encode(buffer.slice(0, closeMatch.index)).byteLength
+  }
+  finally {
+    reader.releaseLock()
+  }
+}
+
 /** Detect 2xx HTML responses whose serialized __NUXT_DATA__ payload exceeds the byte limit. */
 export function checkPayloadTooHeavy(input: PayloadTooHeavyInput): PayloadTooHeavyFinding | undefined {
   if (!isHtmlSuccessResponse(input.status, input.contentType))
     return undefined
   const limitBytes = input.limitBytes ?? PAYLOAD_SIZE_LIMIT_BYTES
   const bytes = measureNuxtDataPayloadBytes(input.html)
-  if (bytes === undefined || bytes <= limitBytes)
+  if (bytes === undefined)
     return undefined
-  const path = normalizePath(input.path)
-  const kb = Math.ceil(bytes / 1024)
-  const limitKb = Math.round(limitBytes / 1024)
-  return {
-    _tag: 'PayloadTooHeavy',
-    path,
-    bytes,
-    limitBytes,
-    message: `__NUXT_DATA__ payload for "${path}" is ${kb} KB (limit: ${limitKb} KB). Reduce serialized useAsyncData or useFetch data to keep HTML fast.`,
-  }
+  return createPayloadTooHeavyFinding(input.path, bytes, limitBytes)
 }
 
 function hasNoindexDirective(value: string): boolean {
@@ -189,7 +267,9 @@ function hasNoindexRobotsMeta(html: string): boolean {
     const nameMatch = META_NAME_RE.exec(tag)
     const name = (nameMatch?.[1] ?? nameMatch?.[2] ?? nameMatch?.[3] ?? '').trim().toLowerCase()
     if (name === 'robots') {
-      const contentMatch = META_CONTENT_RE.exec(tag)
+      // @nuxtjs/robots emits data-production-content in dev so dev-only default noindex does not mask production rules.
+      const productionMatch = META_PRODUCTION_CONTENT_RE.exec(tag)
+      const contentMatch = productionMatch || META_CONTENT_RE.exec(tag)
       const content = contentMatch?.[1] ?? contentMatch?.[2] ?? contentMatch?.[3] ?? ''
       if (hasNoindexDirective(content))
         return true
@@ -199,11 +279,17 @@ function hasNoindexRobotsMeta(html: string): boolean {
   return false
 }
 
-/** Detect unknown URL responses that return HTTP 2xx without a noindex directive. */
+/** Detect unknown URL responses that return HTTP 2xx without a production noindex directive. */
 export function checkSoft404Response(input: Soft404ResponseInput): SiteSoft404Finding | undefined {
   if (input.status < 200 || input.status >= 300)
     return undefined
-  if (hasNoindexRobotsHeader(input.xRobotsTag))
+  // Under ?mockProductionEnv=true, X-Robots-Tag already bypasses dev defaults while honoring
+  // wildcard Disallow: /, route rules, page meta, and useRobotsRule(). Otherwise prefer
+  // X-Robots-Production when present so dev-only Site Config defaults do not mask soft 404s.
+  const effectiveHeader = !input.productionPreview && input.xRobotsProduction
+    ? input.xRobotsProduction
+    : input.xRobotsTag
+  if (hasNoindexRobotsHeader(effectiveHeader))
     return undefined
   if (input.html && hasNoindexRobotsMeta(input.html))
     return undefined
@@ -222,6 +308,7 @@ export async function probeSiteSoft404(options: {
   timeout?: number
 }): Promise<SiteSoft404Finding | undefined> {
   const path = getSoft404ProbePath(options.baseURL)
+  const probeUrl = `${path}?mockProductionEnv=true`
   const controller = new AbortController()
   let timer: ReturnType<typeof setTimeout> | undefined
   const timeout = new Promise<never>((_resolve, reject) => {
@@ -231,14 +318,15 @@ export async function probeSiteSoft404(options: {
     }, options.timeout ?? 3000)
   })
   const run = async (): Promise<SiteSoft404Finding | undefined> => {
-    const response = await options.fetch(path, controller.signal)
+    const response = await options.fetch(probeUrl, controller.signal)
     if (!response || typeof response.status !== 'number' || response.status < 200 || response.status >= 300)
       return undefined
     const xRobotsTag = response.headers?.get('x-robots-tag')
+    const xRobotsProduction = response.headers?.get('x-robots-production')
     if (hasNoindexRobotsHeader(xRobotsTag))
       return undefined
     const html = await response.text()
-    return checkSoft404Response({ path, status: response.status, xRobotsTag, html })
+    return checkSoft404Response({ path, status: response.status, xRobotsTag, xRobotsProduction, productionPreview: true, html })
   }
   return Promise.race([Promise.resolve().then(run), timeout])
     .catch(() => {
@@ -255,6 +343,7 @@ export function createRuntimeHygieneMonitor(options: {
   payloadLimitBytes?: number
 }): (response: RuntimeHygieneResponse) => void {
   const probePath = normalizePath(getSoft404ProbePath(options.baseURL))
+  const limitBytes = options.payloadLimitBytes ?? PAYLOAD_SIZE_LIMIT_BYTES
   const warnedCookiePaths = new Set<string>()
   const warnedPayloadPaths = new Set<string>()
   const pendingPayloadPaths = new Set<string>()
@@ -281,26 +370,20 @@ export function createRuntimeHygieneMonitor(options: {
           status: response.status,
           contentType: response.contentType,
           html: response.html,
-          limitBytes: options.payloadLimitBytes,
+          limitBytes,
         })
         if (payloadFinding) {
           warnedPayloadPaths.add(path)
           options.warn(payloadFinding.message)
         }
       }
-      else if (response.readHtml && !pendingPayloadPaths.has(path)) {
+      else if (response.readPayloadBytes && !pendingPayloadPaths.has(path)) {
         pendingPayloadPaths.add(path)
-        void response.readHtml()
-          .then((html) => {
-            if (typeof html !== 'string' || warnedPayloadPaths.has(path))
+        void response.readPayloadBytes()
+          .then((bytes) => {
+            if (typeof bytes !== 'number' || warnedPayloadPaths.has(path))
               return
-            const payloadFinding = checkPayloadTooHeavy({
-              path: response.path,
-              status: response.status,
-              contentType: response.contentType,
-              html,
-              limitBytes: options.payloadLimitBytes,
-            })
+            const payloadFinding = createPayloadTooHeavyFinding(response.path, bytes, limitBytes)
             if (payloadFinding) {
               warnedPayloadPaths.add(path)
               options.warn(payloadFinding.message)
