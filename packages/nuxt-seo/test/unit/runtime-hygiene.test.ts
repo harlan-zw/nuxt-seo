@@ -2,12 +2,9 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   checkAnonymousSetCookie,
   checkPayloadTooHeavy,
-  checkSoft404Response,
   createRuntimeHygieneMonitor,
-  createSoft404ProbePath,
   measureNuxtDataPayloadFromStream,
   PAYLOAD_SIZE_LIMIT_BYTES,
-  probeSiteSoft404,
 } from '../../src/runtime/server/utils/runtime-hygiene'
 
 describe('anonymous set-cookie hygiene check', () => {
@@ -60,6 +57,8 @@ describe('anonymous set-cookie hygiene check', () => {
 
   it.each([
     ['private cache-control', { status: 200, contentType: 'text/html', cacheControl: 'private, max-age=60', setCookie: 'a=1' }],
+    ['RFC 9111 qualified private="Set-Cookie"', { status: 200, contentType: 'text/html', cacheControl: 'public, private="Set-Cookie", max-age=3600', setCookie: 'a=1' }],
+    ['RFC 9111 qualified private with multiple fields', { status: 200, contentType: 'text/html', cacheControl: 'public, private="Set-Cookie, Authorization", max-age=3600', setCookie: 'a=1' }],
     ['no-store with public', { status: 200, contentType: 'text/html', cacheControl: 'public, no-store', setCookie: 'a=1' }],
     ['zero s-maxage', { status: 200, contentType: 'text/html', cacheControl: 's-maxage=0', setCookie: 'a=1' }],
     ['public with zero s-maxage leading zeroes', { status: 200, contentType: 'text/html', cacheControl: 'public, s-maxage=00', setCookie: 'a=1' }],
@@ -74,7 +73,9 @@ describe('anonymous set-cookie hygiene check', () => {
 })
 
 describe('__NUXT_DATA__ payload size check', () => {
-  it('enforces the 100 KB byte boundary and measures UTF-8 bytes accurately', () => {
+  it('enforces the 256 KB byte boundary and measures UTF-8 bytes accurately', () => {
+    expect(PAYLOAD_SIZE_LIMIT_BYTES).toBe(256 * 1024)
+
     const atLimit = `<script type="application/json" data-nuxt-data="nuxt-app" id="__NUXT_DATA__">${'a'.repeat(PAYLOAD_SIZE_LIMIT_BYTES)}</script>`
     expect(checkPayloadTooHeavy({ path: '/', status: 200, contentType: 'text/html', html: atLimit })).toBeUndefined()
 
@@ -83,12 +84,12 @@ describe('__NUXT_DATA__ payload size check', () => {
     expect(finding?._tag).toBe('PayloadTooHeavy')
     expect(finding?.path).toBe('/products')
     expect(finding?.bytes).toBe(PAYLOAD_SIZE_LIMIT_BYTES + 1)
-    expect(finding?.message).toContain('101 KB')
+    expect(finding?.message).toContain('257 KB')
 
-    // Multi-byte UTF-8 characters (3 bytes each): 35,000 chars = 105,000 bytes > 102,400 bytes.
-    const utf8Heavy = `<script id="__NUXT_DATA__">${'あ'.repeat(35_000)}</script>`
+    // Multi-byte UTF-8 characters (3 bytes each): 90,000 chars = 270,000 bytes > 262,144 bytes.
+    const utf8Heavy = `<script id="__NUXT_DATA__">${'あ'.repeat(90_000)}</script>`
     const utf8Finding = checkPayloadTooHeavy({ path: '/jp', status: 200, contentType: 'text/html', html: utf8Heavy })
-    expect(utf8Finding?.bytes).toBe(105_000)
+    expect(utf8Finding?.bytes).toBe(270_000)
   })
 
   it.each([
@@ -156,136 +157,11 @@ describe('__NUXT_DATA__ payload size check', () => {
   })
 })
 
-describe('site soft-404 check', () => {
-  it('warns when a nonexistent path returns 2xx without noindex', () => {
-    const finding = checkSoft404Response({
-      path: '/nuxt-seo-404-probe',
-      status: 200,
-      xRobotsTag: 'index, follow',
-      html: '<html><head><meta name="robots" content="index, follow"></head><body>Not found</body></html>',
-    })
-    expect(finding?._tag).toBe('SiteSoft404')
-    expect(finding?.status).toBe(200)
-    expect(finding?.message).toContain('HTTP 200')
-    expect(finding?.message).toContain('noindex')
-  })
-
-  it('does not let dev-only default Robots noindex mask a production-indexable soft 404', () => {
-    const finding = checkSoft404Response({
-      path: '/nuxt-seo-404-probe',
-      status: 200,
-      xRobotsTag: 'noindex, nofollow',
-      xRobotsProduction: 'index, follow, max-image-preview:large',
-      html: '<html><head><meta name="robots" content="noindex, nofollow" data-hint="Site Config" data-production-content="index, follow, max-image-preview:large"></head><body>Catch-all</body></html>',
-    })
-    expect(finding?._tag).toBe('SiteSoft404')
-
-    // Explicit production noindex in X-Robots-Production or page-level meta still suppresses the warning.
-    expect(checkSoft404Response({
-      path: '/nuxt-seo-404-probe',
-      status: 200,
-      xRobotsTag: 'noindex, nofollow',
-      xRobotsProduction: 'noindex, nofollow',
-      html: '<html><head><meta name="robots" content="noindex, nofollow" data-production-content="noindex, nofollow"></head></html>',
-    })).toBeUndefined()
-
-    // Page-level noindex via useRobotsRule() emits an active <meta name="robots" content="noindex"> without data-production-content.
-    expect(checkSoft404Response({
-      path: '/nuxt-seo-404-probe-test',
-      status: 200,
-      xRobotsTag: 'noindex',
-      xRobotsProduction: 'index, follow',
-      html: '<html><head><meta name="robots" content="index, follow" data-production-content="index, follow"><meta name="robots" content="noindex" data-hint="useRobotsRule,./pages/[...slug].vue"></head></html>',
-    })).toBeUndefined()
-  })
-
-  it('does not confuse noimageindex, crawler-scoped noindex, commented/CDATA meta tags, or non-robots meta tags with global noindex', () => {
-    expect(checkSoft404Response({
-      path: '/nuxt-seo-404-probe-test',
-      status: 200,
-      xRobotsTag: 'noimageindex',
-      html: '<html><head><meta name="description" content="noindex"></head></html>',
-    })?._tag).toBe('SiteSoft404')
-
-    expect(checkSoft404Response({
-      path: '/nuxt-seo-404-probe-test',
-      status: 200,
-      xRobotsTag: 'googlebot-news: noindex',
-      html: '<html><head><!-- <meta name="robots" content="noindex"> --><![CDATA[<meta name="robots" content="noindex">]]></head><body>Catch-all</body></html>',
-    })?._tag).toBe('SiteSoft404')
-
-    expect(checkSoft404Response({
-      path: '/nuxt-seo-404-probe-test',
-      status: 200,
-      xRobotsTag: 'all: noindex',
-    })?._tag).toBe('SiteSoft404')
-  })
-
-  it.each([
-    ['HTTP 404', { status: 404 }],
-    ['HTTP 410', { status: 410 }],
-    ['HTTP 302 redirect', { status: 302 }],
-    ['X-Robots-Tag: noindex', { status: 200, xRobotsTag: 'noindex, nofollow' }],
-    ['X-Robots-Tag: none', { status: 200, xRobotsTag: 'NONE' }],
-    ['meta robots noindex', { status: 200, html: '<meta name="robots" content="noindex, nofollow">' }],
-    ['meta robots reversed attributes and single quotes', { status: 200, html: '<meta content=\'none\' NAME=\'robots\'>' }],
-  ])('stays silent for %s', (_label, input) => {
-    expect(checkSoft404Response({ path: '/nuxt-seo-404-probe-test', ...input })).toBeUndefined()
-  })
-
-  it('probes a unique path respecting baseURL with ?mockProductionEnv=true, respects X-Robots-Production over dev X-Robots-Tag, skips body reads on 404, and fails silently on errors or timeouts', async () => {
-    expect(createSoft404ProbePath('/app/', 'abc123')).toBe('/app/nuxt-seo-404-probe-abc123')
-    expect(createSoft404ProbePath('/', 'abc123')).toBe('/nuxt-seo-404-probe-abc123')
-    expect(createSoft404ProbePath('/')).not.toBe(createSoft404ProbePath('/'))
-
-    const readBody404 = vi.fn(async () => '<html></html>')
-    const fetch404 = vi.fn(async () => ({ status: 404, headers: new Headers(), text: readBody404 }))
-    expect(await probeSiteSoft404({ baseURL: '/app/', probePath: '/app/nuxt-seo-404-probe-abc123', fetch: fetch404 })).toBeUndefined()
-    expect(fetch404).toHaveBeenCalledWith('/app/nuxt-seo-404-probe-abc123?mockProductionEnv=true', expect.any(AbortSignal))
-    expect(readBody404).not.toHaveBeenCalled()
-
-    // Even if dev X-Robots-Tag is noindex, indexable X-Robots-Production still triggers soft 404 warning.
-    const soft404 = await probeSiteSoft404({
-      baseURL: '/app/',
-      probePath: '/app/nuxt-seo-404-probe-abc123',
-      fetch: async () => ({
-        status: 200,
-        headers: new Headers({ 'x-robots-tag': 'noindex, nofollow', 'x-robots-production': 'index, follow' }),
-        text: async () => '<html><head><meta name="robots" content="noindex, nofollow" data-production-content="index, follow"></head><body>Catch-all</body></html>',
-      }),
-    })
-    expect(soft404?._tag).toBe('SiteSoft404')
-
-    expect(await probeSiteSoft404({
-      baseURL: '/',
-      fetch: async () => { throw new Error('network error') },
-    })).toBeUndefined()
-
-    expect(await probeSiteSoft404({
-      baseURL: '/',
-      fetch: () => new Promise(() => {}),
-      timeout: 15,
-    })).toBeUndefined()
-  })
-})
-
 describe('runtime hygiene monitor', () => {
-  it('warns once per normalized path per check and skips the soft-404 probe path', async () => {
+  it('warns once per normalized path per check and caches checked passing paths up to the bounded limit', async () => {
     const warn = vi.fn()
-    const probePath = createSoft404ProbePath('/app/', 'abc123')
-    const monitor = createRuntimeHygieneMonitor({ ignorePaths: [probePath], warn, payloadLimitBytes: 10 })
+    const monitor = createRuntimeHygieneMonitor({ warn, payloadLimitBytes: 10 })
     const heavyHtml = `<script id="__NUXT_DATA__">${'x'.repeat(20)}</script>`
-
-    // Probe path is ignored.
-    monitor({
-      path: probePath,
-      status: 200,
-      contentType: 'text/html',
-      cacheControl: 'public, max-age=60',
-      setCookie: 'a=1',
-      html: heavyHtml,
-    })
-    expect(warn).not.toHaveBeenCalled()
 
     // First visit to /app/post triggers both checks once.
     monitor({
@@ -309,11 +185,40 @@ describe('runtime hygiene monitor', () => {
     })
     expect(warn).toHaveBeenCalledTimes(2)
 
-    // Different path warns via async readPayloadBytes (Nitro 3 path) once even under concurrent calls.
-    const readPayloadBytes = vi.fn(async () => 20)
-    monitor({ path: '/app/other', status: 200, contentType: 'text/html', readPayloadBytes })
-    monitor({ path: '/app/other', status: 200, contentType: 'text/html', readPayloadBytes })
+    // Passing async payload check caches the path so repeated requests do not re-read/clone.
+    const readPassing = vi.fn(async () => 4)
+    monitor({ path: '/app/clean', status: 200, contentType: 'text/html', readPayloadBytes: readPassing })
+    await new Promise(resolve => setTimeout(resolve, 0))
+    monitor({ path: '/app/clean?v=2', status: 200, contentType: 'text/html', readPayloadBytes: readPassing })
+    expect(readPassing).toHaveBeenCalledTimes(1)
+    expect(warn).toHaveBeenCalledTimes(2)
+
+    // Heavy async payload check warns once even under concurrent calls.
+    const readHeavy = vi.fn(async () => 20)
+    monitor({ path: '/app/other', status: 200, contentType: 'text/html', readPayloadBytes: readHeavy })
+    monitor({ path: '/app/other', status: 200, contentType: 'text/html', readPayloadBytes: readHeavy })
     await vi.waitFor(() => expect(warn).toHaveBeenCalledTimes(3))
-    expect(readPayloadBytes).toHaveBeenCalledTimes(1)
+    expect(readHeavy).toHaveBeenCalledTimes(1)
+  })
+
+  it('bounds the checked-path cache to 200 entries', async () => {
+    const warn = vi.fn()
+    const monitor = createRuntimeHygieneMonitor({ warn, payloadLimitBytes: 10 })
+    const readFirst = vi.fn(async () => 4)
+
+    monitor({ path: '/page-0', status: 200, contentType: 'text/html', readPayloadBytes: readFirst })
+    await new Promise(resolve => setTimeout(resolve, 0))
+
+    // Still cached before eviction.
+    monitor({ path: '/page-0', status: 200, contentType: 'text/html', readPayloadBytes: readFirst })
+    expect(readFirst).toHaveBeenCalledTimes(1)
+
+    // Fill 200 additional distinct paths to evict /page-0 from the bounded checked set.
+    for (let i = 1; i <= 200; i++)
+      monitor({ path: `/page-${i}`, status: 200, contentType: 'text/html', html: '<script id="__NUXT_DATA__">ok</script>' })
+
+    // /page-0 was evicted so it can be checked again.
+    monitor({ path: '/page-0', status: 200, contentType: 'text/html', readPayloadBytes: readFirst })
+    await vi.waitFor(() => expect(readFirst).toHaveBeenCalledTimes(2))
   })
 })

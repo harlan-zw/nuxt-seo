@@ -4,14 +4,12 @@ import { evaluateSetupChecklist } from 'nuxtseo-shared/checklist'
 import { createModuleLogger } from 'nuxtseo-shared/utils'
 import setup from '#nuxt-seo/setup.mjs'
 import { getRequestURL, getResponseHeader } from '#nuxtseo/h3'
-import { defineNitroPlugin, fetchRawWithEvent, fetchWithEvent } from '#nuxtseo/nitro'
+import { defineNitroPlugin, fetchWithEvent } from '#nuxtseo/nitro'
 import { getSiteConfig } from '#site-config/server'
 import {
   createRuntimeHygieneMonitor,
-  createSoft404ProbePath,
   measureNuxtDataPayloadFromStream,
   PAYLOAD_SIZE_LIMIT_BYTES,
-  probeSiteSoft404,
 } from '../utils/runtime-hygiene'
 import { collectSetupDebugData, createHomepageSetupCheck, reportSetupChecklist } from '../utils/setup'
 import { claimSetupReport } from '../utils/setup-report'
@@ -90,37 +88,21 @@ function isWithinPayloadLimit(headers: Headers): boolean {
 
 export default defineNitroPlugin((nitroApp) => {
   const logger = createModuleLogger('Nuxt SEO')
-  const soft404ProbePath = createSoft404ProbePath(setup.baseURL)
-  const monitor = createRuntimeHygieneMonitor({
-    ignorePaths: [soft404ProbePath],
-    warn: message => logger.warn(message),
-  })
+  const monitor = setup.context?.tipsEnabled === false
+    ? undefined
+    : createRuntimeHygieneMonitor({
+        warn: message => logger.warn(message),
+      })
   const check = createHomepageSetupCheck(setup.baseURL, async ({ event }: HomepageResponse & { event: SetupEvent }) => {
     const installedModuleSlugs = new Set<NuxtSEOModule['slug']>(setup.installedModuleSlugs)
     const disabledModuleSlugs = new Set<NuxtSEOModule['slug']>(setup.disabledModuleSlugs)
     const siteConfig = { ...getSiteConfig(event, { debug: true }) }
-    // Site Config v5 defaults indexable to env === 'production' (false in dev) with no _context.indexable.
-    // Only skip the probe when indexable: false was explicitly configured, not from the dev default.
-    const indexableSource = (siteConfig as { _context?: { indexable?: unknown } })._context?.indexable
-    const explicitlyNonIndexable = (siteConfig.indexable === false || String(siteConfig.indexable) === 'false')
-      && typeof indexableSource === 'string'
-      && indexableSource.length > 0
-    const skipSoft404Probe = setup.context?.ssr === false || explicitlyNonIndexable
-    const [debugData, soft404] = await Promise.all([
-      collectSetupDebugData({
-        installedModuleSlugs,
-        disabledModuleSlugs,
-        baseURL: setup.baseURL,
-        fetch: (path, signal) => fetchWithEvent(event, path, { signal }),
-      }),
-      skipSoft404Probe
-        ? undefined
-        : probeSiteSoft404({
-            baseURL: setup.baseURL,
-            probePath: soft404ProbePath,
-            fetch: (path, signal) => fetchRawWithEvent(event, path, { signal, redirect: 'manual' }),
-          }),
-    ])
+    const debugData = await collectSetupDebugData({
+      installedModuleSlugs,
+      disabledModuleSlugs,
+      baseURL: setup.baseURL,
+      fetch: (path, signal) => fetchWithEvent(event, path, { signal }),
+    })
     // Homepage route rules and request-time updates can differ from debug routes.
     debugData.set('site-config', { ...debugData.get('site-config'), config: siteConfig })
     if (debugData.has('sitemap'))
@@ -132,8 +114,6 @@ export default defineNitroPlugin((nitroApp) => {
       warn: message => logger.warn(message),
       info: message => logger.info(message),
     })
-    if (soft404)
-      logger.warn(soft404.message)
   }, (cause) => {
     logger.warn('Setup checks could not complete:', cause)
   }, setup.homepagePaths)
@@ -146,7 +126,7 @@ export default defineNitroPlugin((nitroApp) => {
       const status = response.status
       const contentType = response.headers.get('content-type') || ''
       check({ event, path, status, contentType })
-      if (status >= 200 && status < 300 && contentType.toLowerCase().includes('text/html')) {
+      if (monitor && status >= 200 && status < 300 && contentType.toLowerCase().includes('text/html')) {
         monitor({
           path,
           status,
@@ -181,7 +161,7 @@ export default defineNitroPlugin((nitroApp) => {
         : readEventResponseHeader(event, 'content-type')
       const contentType = typeof rawContentType === 'string' ? rawContentType : ''
       check({ event, path, status, contentType })
-      if (status >= 200 && status < 300 && contentType.toLowerCase().includes('text/html')) {
+      if (monitor && status >= 200 && status < 300 && contentType.toLowerCase().includes('text/html')) {
         monitor({
           path,
           status,

@@ -8,10 +8,8 @@ import { setupDevelopmentChecks } from '../../src/setup'
 const adapters = vi.hoisted(() => ({ plugin: vi.fn(), template: vi.fn(), handler: vi.fn(), compatibility: vi.fn(() => ({ _tag: 'nitro-v2' })) }))
 const automation = vi.hoisted(() => ({ agent: false, ci: false }))
 const runtime = vi.hoisted(() => ({
-  setup: { nitroBuilder: 'nitro-v2', baseURL: '/', homepagePaths: ['/'], installedModuleSlugs: [], disabledModuleSlugs: [], stateDirectory: '/state', context: { ssr: true } as Record<string, unknown> },
-  siteConfig: { url: 'https://example.com', name: 'Example' } as Record<string, unknown>,
+  setup: { nitroBuilder: 'nitro-v2', baseURL: '/', homepagePaths: ['/'], installedModuleSlugs: [], disabledModuleSlugs: [], stateDirectory: '/state', context: { tipsEnabled: true } as Record<string, unknown> },
   report: vi.fn(),
-  fetchRaw: vi.fn(),
   warn: vi.fn(),
   info: vi.fn(),
 }))
@@ -24,8 +22,8 @@ vi.mock('#nuxtseo/h3', () => ({
   getRequestURL: (event: { path: string }) => new URL(event.path, 'https://example.com'),
   getResponseHeader: (event: { node: { res: { getHeader: (name: string) => string | string[] | undefined } } }, name: string) => event.node.res.getHeader(name),
 }))
-vi.mock('#nuxtseo/nitro', () => ({ defineNitroPlugin: (plugin: unknown) => plugin, fetchWithEvent: vi.fn(), fetchRawWithEvent: runtime.fetchRaw }))
-vi.mock('#site-config/server', () => ({ getSiteConfig: () => runtime.siteConfig }))
+vi.mock('#nuxtseo/nitro', () => ({ defineNitroPlugin: (plugin: unknown) => plugin, fetchWithEvent: vi.fn() }))
+vi.mock('#site-config/server', () => ({ getSiteConfig: () => ({ url: 'https://example.com', name: 'Example' }) }))
 vi.mock('../../src/runtime/server/utils/setup-report', () => ({ claimSetupReport: async () => ({ _tag: 'Allowed' }) }))
 vi.mock('../../src/runtime/server/utils/setup', async importOriginal => ({
   ...await importOriginal<typeof import('../../src/runtime/server/utils/setup')>(),
@@ -60,8 +58,7 @@ afterEach(() => {
   runtime.setup.nitroBuilder = 'nitro-v2'
   runtime.setup.baseURL = '/'
   runtime.setup.homepagePaths = ['/']
-  runtime.setup.context = { ssr: true }
-  runtime.siteConfig = { url: 'https://example.com', name: 'Example' }
+  runtime.setup.context = { tipsEnabled: true }
 })
 
 it.each(['nitro-v2', 'nitro-v3'])('checks only successful homepage responses through %s lifecycle', async (builder) => {
@@ -422,41 +419,12 @@ describe('aI Runtime Sync application secret', () => {
   })
 })
 
-describe('canonical host redirect setup tip', () => {
-  it.each([
-    ['default disabled in SSR app', {}, {}, true],
-    ['explicitly enabled', { redirectToCanonicalSiteUrl: true }, {}, false],
-    ['explicitly opted out in config', { redirectToCanonicalSiteUrl: false }, {}, false],
-    ['explicitly opted out inline', {}, { redirectToCanonicalSiteUrl: false }, false],
-  ] as const)('handles %s through setup metadata', async (_label, config, inline, shouldSuggest) => {
-    const { nuxt, hooks } = fixture(true)
-    const module = defineNuxtModule({
-      meta: { name: 'nuxt-seo-utils', configKey: 'seo' },
-      defaults: { enabled: true, redirectToCanonicalSiteUrl: false },
-    })
-    Object.assign(nuxt.options, {
-      ssr: true,
-      seo: config,
-      modules: [[module, inline]],
-      _installedModules: [{ meta: { name: 'nuxt-seo-utils' }, module }],
-    })
-    Object.assign(nuxt.options.nitro, { preset: 'node-server' })
-    const metadata = await readSetupMetadata(nuxt, hooks)
-    const [result] = evaluateSetupChecklist({
-      installedModuleSlugs: new Set(['seo-utils']),
-      context: metadata.context,
-      debugData: new Map(),
-    })
-    expect(result!.items.some(item => item.id === 'redirect-to-canonical-site-url')).toBe(shouldSuggest)
-  })
-})
-
 describe('dev runtime hygiene checks in setup plugin', () => {
   it.each(['nitro-v2', 'nitro-v3'] as const)('warns on anonymous Set-Cookie and heavy __NUXT_DATA__ without consuming Nitro 3 bodies (%s)', async (builder) => {
     runtime.setup.nitroBuilder = builder
     const hooks = new Map<string, (...args: any[]) => unknown>()
     setupPlugin({ hooks: { hook: (name: string, callback: (...args: any[]) => unknown) => hooks.set(name, callback) } } as never)
-    const heavyHtml = `<html><body><script id="__NUXT_DATA__">${'a'.repeat(100 * 1024 + 512)}</script></body></html>`
+    const heavyHtml = `<html><body><script id="__NUXT_DATA__">${'a'.repeat(256 * 1024 + 512)}</script></body></html>`
     const event = {
       path: '/pricing',
       context: {},
@@ -490,7 +458,7 @@ describe('dev runtime hygiene checks in setup plugin', () => {
     await vi.waitFor(() => expect(runtime.warn).toHaveBeenCalledTimes(2))
     const messages = runtime.warn.mock.calls.map(([msg]) => String(msg))
     expect(messages.some(m => m.includes('Set-Cookie (session)') && !m.includes('top-secret'))).toBe(true)
-    expect(messages.some(m => m.includes('__NUXT_DATA__') && m.includes('101 KB'))).toBe(true)
+    expect(messages.some(m => m.includes('__NUXT_DATA__') && m.includes('257 KB'))).toBe(true)
   })
 
   it('skips cloning small Nitro 3 responses when Content-Length is within the payload limit', () => {
@@ -506,38 +474,33 @@ describe('dev runtime hygiene checks in setup plugin', () => {
     expect(cloneSpy).not.toHaveBeenCalled()
   })
 
-  it('probes for site soft-404 with mockProductionEnv=true in default dev SSR (where Site Config defaults indexable to false) and skips SPA or explicitly non-indexable sites', async () => {
-    runtime.setup.baseURL = '/app/'
-    runtime.setup.homepagePaths = ['/app/']
-    // Site Config v5 defaults indexable to false in development with no _context.indexable source.
-    runtime.siteConfig = { url: 'https://example.com', name: 'Example', env: 'development', indexable: false, _context: { env: 'nuxt-site-config:init' } }
-    runtime.fetchRaw.mockResolvedValue(new Response('<html><body>Soft 404</body></html>', {
-      status: 200,
-      headers: { 'content-type': 'text/html', 'x-robots-tag': 'index, follow' },
-    }))
+  it.each(['nitro-v2', 'nitro-v3'] as const)('skips dev runtime hygiene checks when tips are disabled (%s)', async (builder) => {
+    runtime.setup.nitroBuilder = builder
+    runtime.setup.context = { tipsEnabled: false }
     const hooks = new Map<string, (...args: any[]) => unknown>()
     setupPlugin({ hooks: { hook: (name: string, callback: (...args: any[]) => unknown) => hooks.set(name, callback) } } as never)
-    hooks.get('render:response')!({ statusCode: 200, headers: { 'content-type': 'text/html' }, body: '<html></html>' }, { event: { path: '/app/', context: {} } })
-    await vi.waitFor(() => expect(runtime.warn).toHaveBeenCalledWith(expect.stringContaining('soft 404')))
-    expect(runtime.fetchRaw).toHaveBeenCalledWith(expect.anything(), expect.stringMatching(/^\/app\/nuxt-seo-404-probe-[\w-]+\?mockProductionEnv=true$/), expect.objectContaining({ redirect: 'manual' }))
+    const heavyHtml = `<html><body><script id="__NUXT_DATA__">${'a'.repeat(256 * 1024 + 512)}</script></body></html>`
+    const event = { path: '/pricing', context: {} }
 
-    // SPA mode (ssr: false) skips the soft-404 probe.
-    vi.clearAllMocks()
-    runtime.setup.context = { ssr: false }
-    const spaHooks = new Map<string, (...args: any[]) => unknown>()
-    setupPlugin({ hooks: { hook: (name: string, callback: (...args: any[]) => unknown) => spaHooks.set(name, callback) } } as never)
-    spaHooks.get('render:response')!({ statusCode: 200, headers: { 'content-type': 'text/html' }, body: '<html></html>' }, { event: { path: '/app/', context: {} } })
-    await vi.waitFor(() => expect(runtime.report).toHaveBeenCalledOnce())
-    expect(runtime.fetchRaw).not.toHaveBeenCalled()
+    if (builder === 'nitro-v3') {
+      const headers = new Headers({
+        'content-type': 'text/html; charset=utf-8',
+        'cache-control': 'public, s-maxage=300',
+      })
+      headers.append('set-cookie', 'session=secret; Path=/')
+      const response = new Response(heavyHtml, { status: 200, headers })
+      const cloneSpy = vi.spyOn(response, 'clone')
+      hooks.get('response')!(response, event)
+      expect(cloneSpy).not.toHaveBeenCalled()
+    }
+    else {
+      hooks.get('render:response')!({
+        statusCode: 200,
+        headers: { 'content-type': 'text/html', 'cache-control': 'public, s-maxage=300', 'set-cookie': 'session=secret; Path=/' },
+        body: heavyHtml,
+      }, { event })
+    }
 
-    // Explicitly non-indexable site (site.indexable === false with explicit config source) skips the soft-404 probe.
-    vi.clearAllMocks()
-    runtime.setup.context = { ssr: true }
-    runtime.siteConfig = { url: 'https://example.com', name: 'Example', indexable: false, _context: { indexable: 'nuxt-config' } }
-    const privateHooks = new Map<string, (...args: any[]) => unknown>()
-    setupPlugin({ hooks: { hook: (name: string, callback: (...args: any[]) => unknown) => privateHooks.set(name, callback) } } as never)
-    privateHooks.get('render:response')!({ statusCode: 200, headers: { 'content-type': 'text/html' }, body: '<html></html>' }, { event: { path: '/app/', context: {} } })
-    await vi.waitFor(() => expect(runtime.report).toHaveBeenCalledOnce())
-    expect(runtime.fetchRaw).not.toHaveBeenCalled()
+    expect(runtime.warn).not.toHaveBeenCalled()
   })
 })
