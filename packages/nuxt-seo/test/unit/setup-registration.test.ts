@@ -8,16 +8,19 @@ import { setupDevelopmentChecks } from '../../src/setup'
 const adapters = vi.hoisted(() => ({ plugin: vi.fn(), template: vi.fn(), handler: vi.fn(), compatibility: vi.fn(() => ({ _tag: 'nitro-v2' })) }))
 const automation = vi.hoisted(() => ({ agent: false, ci: false }))
 const runtime = vi.hoisted(() => ({
-  setup: { nitroBuilder: 'nitro-v2', baseURL: '/', homepagePaths: ['/'], installedModuleSlugs: [], disabledModuleSlugs: [], stateDirectory: '/state', context: {} },
+  setup: { nitroBuilder: 'nitro-v2', baseURL: '/', homepagePaths: ['/'], installedModuleSlugs: [], disabledModuleSlugs: [], stateDirectory: '/state', context: { tipsEnabled: true } as Record<string, unknown> },
   report: vi.fn(),
+  warn: vi.fn(),
+  info: vi.fn(),
 }))
 
 // The root override pins the published Shared 6.0.0. Test this checkout's checklist with its setup.
 vi.mock('nuxtseo-shared/checklist', () => import('../../../shared/src/checklist'))
+vi.mock('nuxtseo-shared/utils', () => ({ createModuleLogger: () => ({ warn: runtime.warn, info: runtime.info }) }))
 vi.mock('#nuxt-seo/setup.mjs', () => ({ default: runtime.setup }))
 vi.mock('#nuxtseo/h3', () => ({
   getRequestURL: (event: { path: string }) => new URL(event.path, 'https://example.com'),
-  getResponseHeader: (event: { node: { res: { getHeader: (name: string) => string } } }, name: string) => event.node.res.getHeader(name),
+  getResponseHeader: (event: { node: { res: { getHeader: (name: string) => string | string[] | undefined } } }, name: string) => event.node.res.getHeader(name),
 }))
 vi.mock('#nuxtseo/nitro', () => ({ defineNitroPlugin: (plugin: unknown) => plugin, fetchWithEvent: vi.fn() }))
 vi.mock('#site-config/server', () => ({ getSiteConfig: () => ({ url: 'https://example.com', name: 'Example' }) }))
@@ -53,6 +56,9 @@ afterEach(() => {
   automation.agent = false
   automation.ci = false
   runtime.setup.nitroBuilder = 'nitro-v2'
+  runtime.setup.baseURL = '/'
+  runtime.setup.homepagePaths = ['/']
+  runtime.setup.context = { tipsEnabled: true }
 })
 
 it.each(['nitro-v2', 'nitro-v3'])('checks only successful homepage responses through %s lifecycle', async (builder) => {
@@ -410,5 +416,91 @@ describe('aI Runtime Sync application secret', () => {
     expect(result!.requiredPending).toBe(expected)
     expect(JSON.stringify(metadata)).not.toContain('shared-application-secret-32-characters')
     expect(JSON.stringify(metadata)).not.toContain('legacy-token-for-fixture')
+  })
+})
+
+describe('dev runtime hygiene checks in setup plugin', () => {
+  it.each(['nitro-v2', 'nitro-v3'] as const)('warns on anonymous Set-Cookie and heavy __NUXT_DATA__ without consuming Nitro 3 bodies (%s)', async (builder) => {
+    runtime.setup.nitroBuilder = builder
+    const hooks = new Map<string, (...args: any[]) => unknown>()
+    setupPlugin({ hooks: { hook: (name: string, callback: (...args: any[]) => unknown) => hooks.set(name, callback) } } as never)
+    const heavyHtml = `<html><body><script id="__NUXT_DATA__">${'a'.repeat(256 * 1024 + 512)}</script></body></html>`
+    const event = {
+      path: '/pricing',
+      context: {},
+      node: {
+        res: {
+          getHeader: (name: string) => name === 'set-cookie' ? ['session=top-secret; Path=/'] : undefined,
+        },
+      },
+    }
+
+    if (builder === 'nitro-v3') {
+      const headers = new Headers({
+        'content-type': 'text/html; charset=utf-8',
+        'cache-control': 'public, s-maxage=300',
+      })
+      headers.append('set-cookie', 'session=top-secret; Path=/')
+      const response = new Response(heavyHtml, { status: 200, headers })
+      hooks.get('response')!(response, event)
+      // Original response stream must remain readable by the HTTP server.
+      expect(response.bodyUsed).toBe(false)
+      expect(await response.text()).toBe(heavyHtml)
+    }
+    else {
+      hooks.get('render:response')!({
+        statusCode: 200,
+        headers: { 'content-type': 'text/html', 'cache-control': 'public, s-maxage=300' },
+        body: heavyHtml,
+      }, { event })
+    }
+
+    await vi.waitFor(() => expect(runtime.warn).toHaveBeenCalledTimes(2))
+    const messages = runtime.warn.mock.calls.map(([msg]) => String(msg))
+    expect(messages.some(m => m.includes('Set-Cookie (session)') && !m.includes('top-secret'))).toBe(true)
+    expect(messages.some(m => m.includes('__NUXT_DATA__') && m.includes('257 KB'))).toBe(true)
+  })
+
+  it('skips cloning small Nitro 3 responses when Content-Length is within the payload limit', () => {
+    runtime.setup.nitroBuilder = 'nitro-v3'
+    const hooks = new Map<string, (...args: any[]) => unknown>()
+    setupPlugin({ hooks: { hook: (name: string, callback: (...args: any[]) => unknown) => hooks.set(name, callback) } } as never)
+    const response = new Response('<html><body>Small</body></html>', {
+      status: 200,
+      headers: { 'content-type': 'text/html', 'content-length': '31' },
+    })
+    const cloneSpy = vi.spyOn(response, 'clone')
+    hooks.get('response')!(response, { path: '/small', context: {} })
+    expect(cloneSpy).not.toHaveBeenCalled()
+  })
+
+  it.each(['nitro-v2', 'nitro-v3'] as const)('skips dev runtime hygiene checks when tips are disabled (%s)', async (builder) => {
+    runtime.setup.nitroBuilder = builder
+    runtime.setup.context = { tipsEnabled: false }
+    const hooks = new Map<string, (...args: any[]) => unknown>()
+    setupPlugin({ hooks: { hook: (name: string, callback: (...args: any[]) => unknown) => hooks.set(name, callback) } } as never)
+    const heavyHtml = `<html><body><script id="__NUXT_DATA__">${'a'.repeat(256 * 1024 + 512)}</script></body></html>`
+    const event = { path: '/pricing', context: {} }
+
+    if (builder === 'nitro-v3') {
+      const headers = new Headers({
+        'content-type': 'text/html; charset=utf-8',
+        'cache-control': 'public, s-maxage=300',
+      })
+      headers.append('set-cookie', 'session=secret; Path=/')
+      const response = new Response(heavyHtml, { status: 200, headers })
+      const cloneSpy = vi.spyOn(response, 'clone')
+      hooks.get('response')!(response, event)
+      expect(cloneSpy).not.toHaveBeenCalled()
+    }
+    else {
+      hooks.get('render:response')!({
+        statusCode: 200,
+        headers: { 'content-type': 'text/html', 'cache-control': 'public, s-maxage=300', 'set-cookie': 'session=secret; Path=/' },
+        body: heavyHtml,
+      }, { event })
+    }
+
+    expect(runtime.warn).not.toHaveBeenCalled()
   })
 })
